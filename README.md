@@ -1,95 +1,130 @@
 # riri
 
 [![build](https://github.com/Araryarch67/riri/actions/workflows/build.yml/badge.svg)](https://github.com/Araryarch67/riri/actions/workflows/build.yml)
+[![release](https://img.shields.io/github/v/release/Araryarch67/riri)](https://github.com/Araryarch67/riri/releases/latest)
+[![license](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue)](#license)
+![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-informational)
 
-A Linux-rice taskbar for Windows: a Waybar-style status bar at the bottom, gaps and coloured borders around the
-windows, and edge snapping with a preview. It replaces the Windows taskbar while it runs.
+**A Linux rice for Windows.** riri replaces the Windows taskbar with a Waybar-style status bar, opens Start as a
+rofi-like launcher, and gives your windows gaps, coloured borders and edge snapping. It is written in Rust on top of
+the Win32 API, with no Electron and no runtime to install.
 
-riri is a fork of [WinRust](https://github.com/Lemxy/WinRust) cut down to its taskbar (`topbar`), four of its apps
-(`apps/`) and the library they use (`common`). See [Credits](#credits).
+> [!NOTE]
+> riri is a side project: an experiment in making Windows look and feel like a riced Linux desktop. It is used daily
+> by its author, but it is not a product. Expect rough edges, and keep a way back (see [Uninstall](#uninstall)).
 
-## What it does
+## Features
 
-- **Waybar style:** a solid dark strip along the bottom (Catppuccin Mocha), its icons from a Nerd Font:
-  - Start, with the Arch Linux logo.
-  - The virtual desktops on a pill: Pac-Man on the current one, a ghost on the others (numbers without a Nerd Font). A click
-    switches.
-  - The apps pinned to the Windows taskbar and the open apps of this desktop; a dot marks a running one, a line the one
-    in front.
-  - On the right: the tray and the language, then a connected group of coloured pills (Material 3 style) for the
-    battery, the free disk space, the processor, memory and network speed widgets, the volume, the network and the
-    clock, then the bar settings (gear) and shut down.
-- **Ink style** (pick it under Theme and colors): a dark, floating bar down the left edge, sumi ink with a red
-  seal. From the top: Start, the desktops on a pill, the title of the window in front running down the middle; at the
-  bottom the tray, the apps on a pill of their own, the clock (hours over minutes), the network, volume, battery,
-  settings and shut down.
-- **Launcher:** Start opens like rofi: the wallpaper on the left, the search field and the apps on the right. Settings →
-  Start menu → Rofi-style launcher switches back to the classic Start.
-- **Borders:** every app window gets a coloured border, the accent on the one in front, and square corners (Windows 11).
-- **Workspaces keep their apps:** an app that hides to the tray (Discord) and shows again on another desktop is moved
-  back to its own. This uses an undocumented Windows interface (Windows 11 24H2's); on other builds nothing moves.
-- **Gaps:** maximized and snapped windows keep 8 px (scaled) from the bar and the screen's other edges.
-- **Snapping:** drag a window to the left or right edge for a half, to a corner for a quarter, to the top to maximize;
-  a see-through preview shows where it goes.
-- **Tile once:** Ctrl+Alt+T (or *Windows* → *Tile the open windows* in the bar settings) puts the open windows side by
-  side.
-- Everything else of WinRust's taskbar: the Start menu, the calendar, notifications, the network and volume panels,
-  Alt+Tab, window previews, the bar settings window (gear, or right-click the bar).
+### The bar
 
-## Apps
+- **Waybar style:** a solid strip along the bottom in Catppuccin Mocha. From left to right: Start with the Arch logo,
+  the virtual desktops (Pac-Man on the current one, ghosts on the others), the pinned and open apps, then the tray and a
+  connected group of Material 3 pills for battery, disk, CPU, memory, network speed, volume, network and the clock.
+- **Ink style:** a dark bar floating down the left edge with a vermilion accent: the desktops at the top, the title of
+  the window in front running down the middle, the apps, the clock and the controls at the bottom.
+- Icons from a [Nerd Font](#fonts). The bar's settings (gear, or right-click the bar) pick the style, colours, size
+  and widgets.
 
-Built into the same folder as the bar, and found there by it. Nothing is installed: while the bar runs, its shortcuts
-open these instead of Windows' own apps, which stay on the system as they are.
+### The desktop
 
-- **rust-explorer** (Files): a file manager with tabs. Win+E and the bar's "Show in folder" open it.
-- **rtaskmgr-win32** (Task Manager): Ctrl+Shift+Esc and the bar's Task Manager items open it.
-- **rust-settings** (Settings): the bar's Settings items and Win+I open it.
-- **rs-du**: the disk cleaner behind the bar menu's "Disk Cleaner" item.
+- **Launcher:** Start opens like rofi, in the middle of the screen: your wallpaper on the left, search and apps on the
+  right, lock / sleep / restart / shut down below. Ctrl+Shift+Enter runs the selected app as administrator.
+- **Borders:** every app window gets a coloured border (the accent on the one in front) and square corners.
+- **Gaps and snapping:** maximized and snapped windows keep a gap from the edges; drag a window to an edge or corner
+  for a half or a quarter, with a preview. Ctrl+Alt+T tiles the open windows once.
+- **Workspaces keep their apps:** an app that hides to the tray (Discord, for example) and reappears on another desktop
+  is moved back to its own.
+- **Games are left alone:** while a fullscreen app is in front, the Win key does not open Start and riri does not move
+  or restyle any window.
 
-The first three are also listed in Start, marked "(riri)". What WinRust's installer adds on top (rust-explorer as the
-desktop, taskmgr.exe redirected for every program) is not part of riri.
+### Apps
 
-## Fonts
+riri ships four apps from WinRust. The three with a window follow the bar's theme, and the bar's shortcuts open them
+instead of Windows' own:
 
-The bar's text font comes, in this order, from `%APPDATA%\WinRust\waybar-font.txt` (one line naming an installed
-font, for example `JetBrainsMono NFM`), Space Grotesk, an Iosevka or JetBrains Mono Nerd Font, Cascadia Mono, Consolas.
-The bar's icons need a Nerd Font (without one it falls back to Segoe icons and desktop numbers): [Iosevka or JetBrains Mono from Nerd Fonts](https://www.nerdfonts.com/font-downloads).
-A change is read when the bar starts.
+| App | Replaces | Opened by |
+|---|---|---|
+| **rust-explorer** | File Explorer | Win+E, "Show in folder", *Files (riri)* in Start |
+| **rtaskmgr-win32** | Task Manager | Ctrl+Shift+Esc, the bar menu, *Task Manager (riri)* in Start |
+| **rust-settings** | Settings | Win+I, the bar's settings links, *Settings (riri)* in Start |
+| **rs-du** | Disk Cleanup | *Disk Cleaner* in the bar menu |
+
+Windows' own apps stay installed and untouched; riri only changes what its shortcuts open while it runs.
 
 ## Install
 
-Download `riri-setup-<version>.exe` from [Releases](https://github.com/Araryarch67/riri/releases) (or, for the latest
-build of `main`, from the newest [build run](https://github.com/Araryarch67/riri/actions/workflows/build.yml)'s
-artifacts) and run it. It installs into `Program Files\riri` with Start menu shortcuts and asks for administrator rights.
-"Start riri when I sign in" adds a `riri` scheduled task that starts the bar elevated at sign-in. Uninstalling (Settings →
-Apps, or "Uninstall riri" in Start) closes the bar, so the Windows taskbar comes back, and removes the task.
+1. Download `riri-setup-<version>.exe` from the [latest release](https://github.com/Araryarch67/riri/releases/latest).
+2. Run it. It installs into `Program Files\riri` and asks for administrator rights.
+3. Optionally tick **Start riri when I sign in**. This adds a `riri` scheduled task that starts the bar elevated at
+   sign-in, so its shortcuts also work over administrator windows.
 
-The installer is not signed: SmartScreen may warn before it runs.
+The installer is not code-signed, so SmartScreen may warn before it runs (*More info* → *Run anyway*).
 
-## Build and run
+Builds of every commit to `main` are attached to the [build runs](https://github.com/Araryarch67/riri/actions/workflows/build.yml)
+as artifacts.
 
-Needs Windows 10 or 11 and Rust (stable, edition 2024).
+### Uninstall
+
+*Settings → Apps → riri*, or *Uninstall riri* in Start. The bar is closed first, so the Windows taskbar comes back, and
+the sign-in task is removed.
+
+If the taskbar is ever left hidden, close the bar from PowerShell: `taskkill /im topbar.exe` (without `/f`, so it can
+restore the taskbar). If that fails: Ctrl+Shift+Esc → *Run new task* → `explorer.exe`.
+
+## Fonts
+
+The icons need a Nerd Font; without one the bar falls back to Windows' own icons and numbered desktops. Install
+[JetBrains Mono or Iosevka from Nerd Fonts](https://www.nerdfonts.com/font-downloads) and restart the bar.
+
+The text font is, in order: the font named in `%APPDATA%\WinRust\waybar-font.txt` (one line, for example
+`JetBrainsMono NFM`), Space Grotesk, an Iosevka or JetBrains Mono Nerd Font, Cascadia Mono, Consolas.
+
+## Build from source
+
+Requires Windows 10 or 11 and Rust stable (1.88 or newer, MSVC toolchain).
 
 ```powershell
+git clone https://github.com/Araryarch67/riri.git
+cd riri
 cargo build --release
 .\target\release\topbar.exe
 ```
 
-The bar hides the Windows taskbar while it runs and brings it back when it is closed: `taskkill /im topbar.exe` (without `/f`, so it can clean up). The
-bar offers the Waybar and Ink styles: WinRust's other themes are left out of riri for now.
-To start it with Windows, put a shortcut to `topbar.exe` into `shell:startup`.
+All five programs end up in `target\release`; the bar finds the apps next to itself. The installer is built by
+[Inno Setup 6](https://jrsoftware.org/isinfo.php) from `installer\riri.iss` (see the comment at its top).
 
-Checks: `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`. The code is
-hand-formatted: do not run `cargo fmt`.
+### Project layout
+
+| Path | What it is |
+|---|---|
+| `topbar/` | The bar, the launcher and the panels |
+| `apps/` | rust-explorer, rtaskmgr-win32, rust-settings and rs-du |
+| `common/` | The library they share: styles, translations, Windows helpers |
+| `installer/` | The Inno Setup script |
+| `.github/workflows/` | CI: clippy, tests, release build and installer; tags publish releases |
+
+## Contributing
+
+Issues and pull requests are welcome. Keep a pull request to one change and run the checks first:
+
+```powershell
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+The code is formatted by hand: please do not run `cargo fmt`. Texts shown to users go through the `t!` / `tf!`
+translation macros. Notes for coding agents are in [AGENTS.md](AGENTS.md).
 
 ## Credits
 
-riri is built on **[WinRust](https://github.com/Lemxy/WinRust)** by Lemxy and its contributors: the taskbar, its
-panels, the apps in `apps/` and the shared library are theirs. riri keeps those and adds the Linux-rice parts (the
-Waybar and Ink styles, the rofi-style launcher, the window gaps and borders, snapping with a preview). The rest of
-WinRust (search, the installer, wintools and more) lives in WinRust: use it for those.
+riri is a fork of **[WinRust](https://github.com/Lemxy/WinRust)** by Lemxy and its contributors. The taskbar, its panels,
+the apps in `apps/` and the shared library are their work; riri keeps them and adds the Linux-rice parts (the Waybar
+and Ink styles, the launcher, window borders, gaps and snapping). For the rest of WinRust (search, the installer,
+Windows tools and more), use WinRust itself.
+
+Colours from [Catppuccin](https://catppuccin.com), icons from [Nerd Fonts](https://www.nerdfonts.com).
 
 ## License
 
-Like WinRust, under either of [Apache License 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option. The
-copyright of the code taken from WinRust stays with its authors.
+Dual-licensed, like WinRust, under the [Apache License 2.0](LICENSE-APACHE) or the [MIT license](LICENSE-MIT), at your
+option. The code taken from WinRust remains copyright of its authors.
