@@ -190,6 +190,7 @@ pub fn start_shell_explorer() -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::os::windows::process::CommandExt as _; // the console tools these tests start open no window
     use super::is_shell_cmdline;
 
     #[test]
@@ -216,7 +217,7 @@ mod tests {
 
     #[test]
     fn lists_the_children_of_a_process() {
-        let mut child = std::process::Command::new("cmd").args(["/c", "ping -n 30 127.0.0.1 >nul"]).spawn().unwrap();
+        let mut child = std::process::Command::new("cmd").creation_flags(0x0800_0000).args(["/c", "ping -n 30 127.0.0.1 >nul"]).spawn().unwrap();
         let kids = super::children(&[std::process::id()]);
         let _ = child.kill();
         let _ = child.wait();

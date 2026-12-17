@@ -16,8 +16,8 @@ pub(super) unsafe fn open_purge() {
 }
 
 pub(super) unsafe fn open_cleaner() {
-    let Some(pf) = std::env::var_os("ProgramFiles") else { return };
-    let exe = PathBuf::from(pf).join(r"rtaskmgr\rs-du.exe");
+    let installed = std::env::var_os("ProgramFiles").map(|pf| PathBuf::from(pf).join(r"rtaskmgr\rs-du.exe"));
+    let Some(exe) = winrust_common::beside_me("rs-du.exe").or(installed) else { return };
     if exe.is_file() {
         ShellExecuteW(null_mut(), wide("runas").as_ptr(), wide(&exe.to_string_lossy()).as_ptr(), wide("C: --clean --ask").as_ptr(), null(), SW_SHOWNORMAL);
     }

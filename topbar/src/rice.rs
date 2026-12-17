@@ -1,6 +1,6 @@
-//! topbar: the Waybar style's status bar. A thin strip instead of a taskbar: Start, the virtual desktops and the open apps on
-//! the left, the time and day in the middle, the readings (processor, memory, network, volume, Wi-Fi, battery, language) and
-//! the tray icons on the right, each group on an island of its own over a see-through bar. The cells keep the ids of the
+//! topbar: the Waybar style's status bar. A thin solid strip instead of a taskbar: Start, the virtual desktops (Pac-Man)
+//! and the open apps on the left; the tray, the language and the battery on the right, then the readings (disk, processor,
+//! memory, network speed, volume, network, time) as coloured pills with Nerd Font icons, the gear and power. The cells keep the ids of the
 //! taskbar's elements (an app's button index, CLOCK, VOL_I, TAPP + n ...), so clicks, menus, tooltips and the panels they
 //! open work as on the normal bar.
 use super::*;
@@ -81,9 +81,9 @@ pub(super) unsafe fn switch(to: usize) {
 
 enum Icon {
     None,
-    Glyph(&'static str, u32),
-    Nerd(&'static str, u32), // a Nerd Font glyph, drawn in the text font that carries it
-    Net,
+    Glyph(&'static str, u32), // Segoe Fluent Icons, when no Nerd Font is installed
+    Nerd(&'static str, u32),  // a Nerd Font glyph in the segments' size
+    Logo(&'static str, u32),  // Start's logo, large
     Tray(HICON),
     App(HICON, Vec<HWND>),
     Chevron,
@@ -93,9 +93,8 @@ struct Part {
     id: i32,
     icon: Icon,
     text: String,
-    sub: String, // dimmed, after the text (the clock's day)
     dim: bool,
-    group: u8, // cells of one group share an island
+    seg: Option<u32>, // a coloured pill, its text in the bar's colour; None: plain on the bar
 }
 
 struct Placed {
@@ -105,41 +104,33 @@ struct Placed {
 }
 
 const PAD: i32 = 7; // air inside a cell
-const GAP: i32 = 4; // between cells
-const SEP: i32 = 6; // between the text and its icon or its dimmed tail
-const ISLE: i32 = 12; // between two islands
-const ISLE_PAD: i32 = 4; // an island reaches this far past its outer cells
+const GAP: i32 = 4; // between plain cells
+const PILL_GAP: i32 = 8; // between the desktops' and the apps' pills
+const SEG_GAP: i32 = 2; // between two connected segments (Material 3's connected button group)
+const SEP: i32 = 6; // between the icon and the text
+const EDGE: i32 = 8; // the bar's ends
 
 fn part(id: i32, icon: Icon, text: impl Into<String>) -> Part {
-    Part { id, icon, text: text.into(), sub: String::new(), dim: false, group: 0 }
+    Part { id, icon, text: text.into(), dim: false, seg: None }
 }
 
-fn grouped(mut v: Vec<Part>, g: u8) -> Vec<Part> {
-    v.iter_mut().for_each(|p| p.group = g);
-    v
+fn seg(id: i32, icon: Icon, text: impl Into<String>, c: u32) -> Part {
+    Part { seg: Some(c), ..part(id, icon, text) }
 }
 
-/// An island's colour: never the bar's own background, which `present` turns see-through (alpha 0 in this style).
-pub(super) fn isle() -> u32 {
-    mix(pal().bg, pal().line, 0.12) // a step off the background: dark, but still a different colour
-}
-
-/// "Thu 17": the short day name and the day of the month, in the user's language.
-unsafe fn day_text() -> String {
-    let t = display_now();
-    let mut buf = [0u16; 64];
-    let fmt = wide("ddd d");
-    let n = windows_sys::Win32::Globalization::GetDateFormatW(0x0400 /* LOCALE_USER_DEFAULT */, 0, &t, fmt.as_ptr(), buf.as_mut_ptr(), buf.len() as i32);
-    if n > 1 { String::from_utf16_lossy(&buf[..n as usize - 1]) } else { String::new() }
+/// Catppuccin Mocha, 0xRRGGBB, for the segments.
+fn mocha(c: u32) -> u32 {
+    rgb((c >> 16) as u8, (c >> 8) as u8, c as u8)
 }
 
 thread_local! {
-    static BIG_FONTS: Cell<([HFONT; 4], u32, u64)> = const { Cell::new(([null_mut(); 4], 0, 0)) }; // (fonts, scale bits, face hash)
+    static BIG_FONTS: Cell<([HFONT; 5], u32, u64)> = const { Cell::new(([null_mut(); 5], 0, 0)) }; // (fonts, scale bits, face hash)
+    static DISK: Cell<(u64, u64)> = const { Cell::new((0, 0)) }; // (read at ms, free bytes on the system drive)
 }
 
 /// Larger fonts: [Start logo in the Nerd Font, desktop number, current desktop number in the text face, desktop icon in
-/// the Nerd Font]. The logo reads like an icon, not a letter, and the numbers like Waybar's workspace buttons.
-unsafe fn big_fonts() -> [HFONT; 4] {
+/// the Nerd Font, a segment's icon in the Nerd Font]. The logo reads like an icon, not a letter.
+pub(super) unsafe fn big_fonts() -> [HFONT; 5] {
     let face = ui_face();
     let key = (SCALE.get().to_bits(), face.bytes().fold(0u64, |h, b| h.wrapping_mul(31).wrapping_add(b as u64)));
     let (fonts, s, h) = BIG_FONTS.get();
@@ -149,120 +140,166 @@ unsafe fn big_fonts() -> [HFONT; 4] {
     fonts.iter().filter(|f| !f.is_null()).for_each(|&f| {
         DeleteObject(f);
     });
-    let (w, nerd) = (wide(face), wide(winrust_common::style::nerd_face().unwrap_or(face)));
+    let (w, nerd) = (wide(face), wide(winrust_common::style::nerd_icon_face().unwrap_or(face)));
     let f = |w: &[u16], px: i32, wt: i32| CreateFontW(-sc(px), 0, 0, 0, wt, 0, 0, 0, 1, 0, 0, 5, 0, w.as_ptr());
-    let fonts = [f(&nerd, 22, 400), f(&w, 16, 500), f(&w, 16, 700), f(&nerd, 20, 400)];
+    let fonts = [f(&nerd, 19, 400), f(&w, 16, 500), f(&w, 16, 700), f(&nerd, 17, 400), f(&nerd, 15, 400)];
     BIG_FONTS.set((fonts, key.0, key.1));
     fonts
 }
 
-unsafe fn logo_font() -> HFONT {
-    big_fonts()[0]
-}
-
 /// The desktops as Nerd Font icons when one is installed: Pac-Man on the current desktop, a ghost on every other.
-fn pacman() -> bool {
-    winrust_common::style::nerd_face().is_some()
+pub(super) fn pacman() -> bool {
+    winrust_common::style::nerd_icon_face().is_some()
 }
 
-/// The font of a cell's text: the desktops large, the clock bold, the readings small.
-unsafe fn font(id: i32, cur_ws: i32, [_, f_small, _, f_bold]: [HFONT; 4]) -> HFONT {
-    if is_ws(id) && pacman() { big_fonts()[3] } else if is_ws(id) { big_fonts()[1 + usize::from(id == cur_ws)] } else if id == CLOCK { f_bold } else { f_small }
+/// A Nerd Font icon, or the Segoe one without a Nerd Font.
+fn ic(nerd: &'static str, segoe: &'static str, c: u32) -> Icon {
+    if pacman() { Icon::Nerd(nerd, c) } else { Icon::Glyph(segoe, c) }
 }
 
-unsafe fn parts() -> (Vec<Part>, Part, Vec<Part>) {
+/// The font of a cell's text: the desktops large, the clock and the segments bold, the rest small.
+unsafe fn font(p: &Part, cur_ws: i32, [_, f_small, _, f_bold]: [HFONT; 4]) -> HFONT {
+    let id = p.id;
+    if is_ws(id) && pacman() { big_fonts()[3] } else if is_ws(id) { big_fonts()[1 + usize::from(id == cur_ws)] } else if p.seg.is_some() { f_bold } else { f_small }
+}
+
+/// Free space on the system drive, "39 GB", read again at most every 10 s.
+unsafe fn disk_text() -> String {
+    let (at, mut free) = DISK.get();
+    let now = now_ms();
+    if at == 0 || now.saturating_sub(at) > 10_000 {
+        let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into()) + "\\";
+        let mut f = 0u64;
+        if windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(wide(&drive).as_ptr(), &mut f, null_mut(), null_mut()) != 0 {
+            free = f;
+        }
+        DISK.set((now, free));
+    }
+    format!("{} GB", free >> 30)
+}
+
+/// A widget's text as a segment: the processor and the memory get their own icon and colour, the network speed and the
+/// mods' texts the rest.
+fn widget_seg(t: String) -> Part {
+    let dark = pal().bg;
+    let (icon, text, c) = if let Some(v) = t.strip_prefix("CPU ") {
+        (ic("\u{F2DB}", "\u{E950}", dark), v.to_string(), 0xf9e2af)
+    } else if let Some(v) = t.strip_prefix("RAM ") {
+        (ic("\u{F035B}", "\u{E964}", dark), v.to_string(), 0xcba6f7)
+    } else if t.starts_with('↓') {
+        (ic("\u{F04E1}", "\u{E8AB}", dark), t, 0x94e2d5)
+    } else {
+        (Icon::None, t, 0xa6e3a1)
+    };
+    seg(NONE, icon, text, mocha(c))
+}
+
+unsafe fn parts() -> (Vec<Part>, Vec<Part>) {
     // Start wears the Arch Linux logo when a Nerd Font is installed (Iosevka NFM, JetBrainsMono NFM ...), else a menu glyph
-    let start = if pacman() { Icon::Nerd("\u{F303}", pal().accent) } else { Icon::Glyph("\u{E700}", pal().accent) };
-    let mut left = grouped(vec![part(0, start, "")], 0);
+    let start = if pacman() { Icon::Logo("\u{F303}", pal().accent) } else { Icon::Glyph("\u{E700}", pal().accent) };
+    let mut left = vec![part(0, start, "")];
     let (n, cur) = desktops_now();
-    left.extend(grouped((0..n.clamp(WS_SHOWN, WS_MAX)).map(|k| Part { dim: k != cur, ..part(WS - k as i32, Icon::None, if !pacman() { (k + 1).to_string() } else if k == cur { "\u{F0BAF}".into() } else { "\u{F02A0}".into() }) }).collect(), 1));
-    // the open apps (pins that are not running stay off: this is a switcher, not a launcher)
-    let apps: Vec<Part> = BTNS.with_borrow(|btns| btns.iter().enumerate().take(PRIMARY_N.get()).skip(1).filter(|(_, b)| !b.wins.is_empty()).map(|(i, b)| {
+    left.extend((0..n.clamp(WS_SHOWN, WS_MAX)).map(|k| Part { dim: k != cur, ..part(WS - k as i32, Icon::None, if !pacman() { (k + 1).to_string() } else if k == cur { "\u{F0BAF}".into() } else { "\u{F02A0}".into() }) }));
+    // the pinned apps and the open ones, as on the taskbar: a click starts a pin that is not running
+    left.extend(BTNS.with_borrow(|btns| btns.iter().enumerate().take(PRIMARY_N.get()).skip(1).filter(|(_, b)| b.pin.is_some() || !b.wins.is_empty()).map(|(i, b)| {
         let ic = match b.pin {
             Some(p) => PINS.with_borrow(|pins| pins.get(p).map_or(null_mut(), |p| p.icon)),
             None => b.icon,
         };
         let ic = if ic.is_null() { b.wins.first().map_or(ic, |&w| icon_of(w)) } else { ic };
         part(i as i32, Icon::App(ic, b.wins.clone()), "")
-    }).collect());
-    left.extend(grouped(apps, 6));
-    let center = Part { sub: day_text(), group: 2, ..part(CLOCK, Icon::None, clock_texts().0) };
-    let mut right = grouped(widgets::texts().into_iter().map(|t| Part { dim: true, ..part(NONE, Icon::None, t) }).collect(), 3);
-    let (vol, muted) = VOL.get();
-    let vg = if muted || vol == 0 { "\u{E74F}" } else if vol < 34 { "\u{E993}" } else if vol < 67 { "\u{E994}" } else { "\u{E995}" };
-    right.push(Part { group: 4, ..part(VOL_I, Icon::Glyph(vg, if muted { BAD } else { pal().text }), if vol >= 0 { format!("{vol}%") } else { String::new() }) });
-    let mut sys = vec![part(WIFI_I, Icon::Net, "")];
-    let (pct, ac) = BAT.get();
-    if pct >= 0 {
-        let g = if ac { "\u{E945}" } else { ["\u{E850}", "\u{E851}", "\u{E852}", "\u{E853}", "\u{E854}", "\u{E855}", "\u{E856}", "\u{E857}", "\u{E858}", "\u{E859}", "\u{E83F}"][(pct / 10).clamp(0, 10) as usize] };
-        let col = if ac { GOOD } else if pct <= 15 { BAD } else { pal().text };
-        sys.push(part(BAT_I, Icon::Glyph(g, col), format!("{pct}%")));
-    }
-    sys.push(part(LANG, Icon::None, LANG_LABEL.with_borrow(|l| l.clone())));
+    }).collect::<Vec<_>>()));
+    // the right end, left to right: the tray, the language, the battery, then the segments and the power button
+    let mut right = Vec::new();
     if tray::chevron_shown() {
-        sys.push(part(TAPP, Icon::Chevron, ""));
+        right.push(part(TAPP, Icon::Chevron, ""));
     }
     TAPPS.with_borrow(|t| {
         for (k, &ix) in bar_idx().iter().enumerate() {
-            sys.push(part(TAPP + k as i32 + 1, Icon::Tray(t.get(ix).map_or(null_mut(), |x| x.icon)), ""));
+            right.push(part(TAPP + k as i32 + 1, Icon::Tray(t.get(ix).map_or(null_mut(), |x| x.icon)), ""));
         }
     });
-    right.extend(grouped(sys, 5));
-    (left, center, right)
+    right.push(part(LANG, ic("\u{F030C}", "\u{E765}", pal().text), LANG_LABEL.with_borrow(|l| l.clone())));
+    let (pct, ac) = BAT.get();
+    if pct >= 0 {
+        let lvl = (pct / 10).clamp(0, 10) as usize;
+        let g = if ac { "\u{F0084}" } else { ["\u{F008E}", "\u{F007A}", "\u{F007B}", "\u{F007C}", "\u{F007D}", "\u{F007E}", "\u{F007F}", "\u{F0080}", "\u{F0081}", "\u{F0082}", "\u{F0079}"][lvl] };
+        let c = if pct <= 15 && !ac { 0xf38ba8 } else { 0xa6e3a1 }; // green, red when nearly empty
+        right.push(seg(BAT_I, ic(g, "\u{E83F}", pal().bg), format!("{pct}%"), mocha(c)));
+    }
+    let dark = pal().bg;
+    if opt(Opt::NoDisk) == 0 {
+        right.push(seg(NONE, ic("\u{F02CA}", "\u{EDA2}", dark), disk_text(), mocha(0xf38ba8)));
+    }
+    right.extend(widgets::texts().into_iter().map(widget_seg));
+    let (vol, muted) = VOL.get();
+    let vg = if muted || vol == 0 { "\u{F0581}" } else if vol < 34 { "\u{F057F}" } else if vol < 67 { "\u{F0580}" } else { "\u{F057E}" };
+    right.push(seg(VOL_I, ic(vg, "\u{E767}", dark), if vol >= 0 { vol.to_string() } else { String::new() }, mocha(0x89b4fa)));
+    let ng = match net() { Link::Wifi(_) => "\u{F05A9}", Link::NoInternet(_) => "\u{F092E}", Link::Offline => "\u{F05AA}", Link::Cable => "\u{F0318}" };
+    right.push(seg(WIFI_I, ic(ng, "\u{E701}", dark), "", mocha(0xfab387)));
+    right.push(seg(CLOCK, ic("\u{F0150}", "\u{E823}", dark), clock_texts().0, mocha(0xb4befe)));
+    right.push(part(GEAR, ic("\u{F013}", "\u{E713}", pal().dim), ""));
+    right.push(part(POW_S, ic("\u{F011}", "\u{E7E8}", mocha(0xf38ba8)), ""));
+    (left, right)
 }
 
-/// Widths of a cell's icon, text and dimmed tail, each measured in the font it is drawn in.
-unsafe fn widths(dc: HDC, p: &Part, cur_ws: i32, fonts: [HFONT; 4]) -> (i32, i32, i32) {
+/// Widths of a cell's icon and text, each measured in the font it is drawn in.
+unsafe fn widths(dc: HDC, p: &Part, cur_ws: i32, fonts: [HFONT; 4]) -> (i32, i32) {
     let icon = match p.icon {
         Icon::None => 0,
         Icon::Glyph(g, _) => text_size(dc, fonts[2], g).0,
-        Icon::Nerd(g, _) => text_size(dc, logo_font(), g).0,
-        Icon::Net | Icon::Tray(_) => icon_sc(16),
-        Icon::App(..) => icon_sc(18),
+        Icon::Nerd(g, _) => text_size(dc, big_fonts()[4], g).0,
+        Icon::Logo(g, _) => text_size(dc, big_fonts()[0], g).0,
+        Icon::Tray(_) => icon_sc(16),
+        Icon::App(..) => icon_sc(22),
         Icon::Chevron => icon_sc(10),
     };
-    let txt = if p.text.is_empty() { 0 } else { text_size(dc, font(p.id, cur_ws, fonts), &p.text).0 };
-    let sub = if p.sub.is_empty() { 0 } else { text_size(dc, fonts[1], &p.sub).0 };
-    (icon, txt, sub)
+    let txt = if p.text.is_empty() { 0 } else { text_size(dc, font(p, cur_ws, fonts), &p.text).0 };
+    (icon, txt)
+}
+
+/// Extra air inside a segment on each side: its round ends take that much.
+fn cap() -> i32 {
+    sc(4)
 }
 
 unsafe fn width(dc: HDC, p: &Part, cur_ws: i32, fonts: [HFONT; 4]) -> i32 {
-    let (icon, txt, sub) = widths(dc, p, cur_ws, fonts);
-    let seps = [icon > 0 && txt > 0, sub > 0].iter().filter(|&&s| s).count() as i32;
-    icon + txt + sub + seps * sc(SEP) + 2 * sc(PAD)
+    let (icon, txt) = widths(dc, p, cur_ws, fonts);
+    let sep = if icon > 0 && txt > 0 { sc(SEP) } else { 0 };
+    icon + txt + sep + 2 * sc(PAD) + if p.seg.is_some() { 2 * cap() } else { 0 }
+}
+
+/// Which pill a left cell sits on: 0 Start (none), 1 the desktops, 2 the apps.
+fn left_pill(id: i32) -> u8 {
+    if is_ws(id) { 1 } else if id > 0 { 2 } else { 0 }
 }
 
 /// Every cell and where it sits on a bar `w` wide.
 unsafe fn layout(dc: HDC, w: i32) -> Vec<Placed> {
     let fonts = bar_fonts();
     let cur_ws = WS - desktops_now().1 as i32;
-    let (left, center, right) = parts();
+    let (left, right) = parts();
     let mut out = Vec::new();
-    let (mut x, mut g) = (sc(ISLE_PAD), 0);
+    let (mut x, mut pill) = (sc(EDGE), 0);
     for p in left {
-        if p.group != g {
-            (x, g) = (x - sc(GAP) + sc(ISLE + 2 * ISLE_PAD), p.group);
+        if left_pill(p.id) != pill {
+            pill = left_pill(p.id);
+            x += sc(PILL_GAP); // the desktops and the apps each sit on a pill of their own
         }
         let pw = width(dc, &p, cur_ws, fonts);
         out.push(Placed { part: p, l: x, r: x + pw });
         x += pw + sc(GAP);
     }
-    let (mut x, mut g) = (w - sc(ISLE_PAD), u8::MAX);
+    let mut x = w - sc(EDGE);
+    let mut next_seg = false; // the cell right of this one is a segment
     for p in right.into_iter().rev() {
-        if g != u8::MAX && p.group != g {
-            x -= sc(ISLE + 2 * ISLE_PAD) - sc(GAP);
-        }
-        g = p.group;
         let pw = width(dc, &p, cur_ws, fonts);
+        // neighbouring segments form one connected group: only a hairline of air between them
+        x += if p.seg.is_some() && next_seg { sc(GAP) - sc(SEG_GAP) } else { 0 };
+        next_seg = p.seg.is_some();
         out.push(Placed { part: p, l: x - pw, r: x });
         x -= pw + sc(GAP);
     }
-    let cw = width(dc, &center, cur_ws, fonts);
-    out.push(Placed { part: center, l: (w - cw) / 2, r: (w + cw) / 2 });
-    // the bar's settings in an island of its own right of the clock, which stays centered
-    let gear = part(GEAR, Icon::Glyph("\u{E713}", pal().text), "");
-    let (gl, gw) = ((w + cw) / 2 + sc(ISLE + 2 * ISLE_PAD), width(dc, &gear, cur_ws, fonts));
-    out.push(Placed { part: Part { group: 7, ..gear }, l: gl, r: gl + gw });
     out
 }
 
@@ -283,58 +320,89 @@ pub(super) unsafe fn center(w: i32, h: i32) -> i32 {
     with_layout(w, |l| l.iter().find(|p| p.part.id == h).map_or(w / 2, |p| (p.l + p.r) / 2))
 }
 
+/// A segment of a connected group, as Material 3 draws one: the group's outer ends fully round (`round_l`, `round_r`),
+/// the corners it shares with a neighbour only slightly. Smoothed.
+unsafe fn segment(dc: HDC, r: RECT, c: u32, round_l: bool, round_r: bool) {
+    let mut g: *mut GpGraphics = null_mut();
+    if GdipCreateFromHDC(dc, &mut g) != 0 || g.is_null() {
+        return fill(dc, r, c, 0);
+    }
+    GdipSetSmoothingMode(g, SmoothingModeAntiAlias);
+    GdipSetPixelOffsetMode(g, PixelOffsetModeHalf);
+    let (x, y, w, h) = (r.left as f32, r.top as f32, (r.right - r.left) as f32, (r.bottom - r.top) as f32);
+    let (dl, dr) = (if round_l { h } else { sc(8) as f32 }, if round_r { h } else { sc(8) as f32 }); // corner diameters
+    let mut path: *mut GpPath = null_mut();
+    GdipCreatePath(FillModeAlternate, &mut path);
+    GdipAddPathArc(path, x, y, dl, dl, 180.0, 90.0);
+    GdipAddPathArc(path, x + w - dr, y, dr, dr, 270.0, 90.0);
+    GdipAddPathArc(path, x + w - dr, y + h - dr, dr, dr, 0.0, 90.0);
+    GdipAddPathArc(path, x, y + h - dl, dl, dl, 90.0, 90.0);
+    GdipClosePathFigure(path);
+    let mut br: *mut GpSolidFill = null_mut();
+    GdipCreateSolidFill(0xFF00_0000 | (c & 255) << 16 | (c & 0xFF00) | (c >> 16 & 255), &mut br); // COLORREF -> ARGB
+    windows_sys::Win32::Graphics::GdiPlus::GdipFillPath(g, br as *mut GpBrush, path);
+    GdipDeleteBrush(br as *mut GpBrush);
+    GdipDeletePath(path);
+    GdipDeleteGraphics(g);
+}
+
 pub(super) unsafe fn paint(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
     let f_glyph = fonts[2];
-    let (top, bot) = (sc(3), cr.bottom - sc(3));
+    let (top, bot) = (sc(5), cr.bottom - sc(5));
     let mid = (top + bot) / 2;
     let hot = HOT.get();
     let cur_ws = WS - desktops_now().1 as i32;
     let fg = GetForegroundWindow();
     let row = |l: i32, r: i32| RECT { left: l, top, right: r, bottom: bot };
+    fill(dc, cr, pal().bg, 0); // a solid strip, edge to edge
     let cells = layout(dc, cr.right);
-    for g in 0..=7 {
-        let (l, r) = cells.iter().filter(|p| p.part.group == g).fold((i32::MAX, i32::MIN), |(l, r), p| (l.min(p.l), r.max(p.r)));
+    let pill_bg = mix(pal().bg, pal().text, 0.08);
+    let segs: Vec<(i32, i32)> = cells.iter().filter(|p| p.part.seg.is_some()).map(|p| (p.l, p.r)).collect();
+    let joined = |a: i32, b: i32| (0..=sc(SEG_GAP)).contains(&(b - a)); // one segment ends at a, the next starts at b
+    for k in [1, 2] {
+        let (l, r) = cells.iter().filter(|p| p.part.seg.is_none() && left_pill(p.part.id) == k && p.r < cr.right / 2).fold((i32::MAX, i32::MIN), |(l, r), p| (l.min(p.l), r.max(p.r)));
         if l < r {
-            fill(dc, RECT { left: l - sc(ISLE_PAD), top: sc(2), right: r + sc(ISLE_PAD), bottom: cr.bottom - sc(2) }, isle(), sc(18)); // the diameter of the corners
+            fill(dc, RECT { left: l - sc(4), top, right: r + sc(4), bottom: bot }, pill_bg, bot - top);
         }
     }
     for p in cells {
         let (id, r) = (p.part.id, row(p.l, p.r));
-        if id != NONE {
-            glow(dc, id, hot == id || (id == CLOCK && fly::is_open(fly::Kind::Cal)), r, isle(), pal().hover, sc(6));
+        let lit = id != NONE && (hot == id || (id == CLOCK && fly::is_open(fly::Kind::Cal)));
+        match p.part.seg {
+            Some(c) => {
+                let (round_l, round_r) = (!segs.iter().any(|s| joined(s.1, p.l)), !segs.iter().any(|s| joined(p.r, s.0)));
+                segment(dc, r, if lit { mix(c, rgb(255, 255, 255), 0.25) } else { c }, round_l, round_r);
+            }
+            None if id != NONE => {
+                let under = if left_pill(id) != 0 && p.r < cr.right / 2 { pill_bg } else { pal().bg };
+                glow(dc, id, lit, r, under, pal().hover, bot - top);
+            }
+            None => {}
         }
+        let col = if p.part.seg.is_some() { pal().bg } else if id == cur_ws && pacman() { mocha(0xf9e2af) } else if id == cur_ws { pal().accent } else if p.part.dim { pal().dim } else { pal().text };
         if id == cur_ws && !pacman() {
-            // the current desktop: a thin box around its numeral, like Waybar's active workspace
-            let b = RECT { left: p.l + sc(2), top: top + sc(2), right: p.r - sc(2), bottom: bot - sc(2) };
-            fill(dc, b, pal().accent, sc(4));
-            fill(dc, RECT { left: b.left + sc(1).max(1), top: b.top + sc(1).max(1), right: b.right - sc(1).max(1), bottom: b.bottom - sc(1).max(1) }, isle(), sc(3));
+            fill(dc, RECT { left: p.l + sc(4), top: bot - sc(2), right: p.r - sc(4), bottom: bot }, pal().accent, sc(1)); // the current desktop
         }
-        let col = if id == cur_ws && pacman() { rgb(249, 226, 175) /* Catppuccin yellow */ } else if id == cur_ws { pal().accent } else if p.part.dim { pal().dim } else { pal().text };
-        let mut x = p.l + sc(PAD);
+        let mut x = p.l + sc(PAD) + if p.part.seg.is_some() { cap() } else { 0 };
+        let glyph = |dc: HDC, f: HFONT, g: &str, c: u32, x: &mut i32| {
+            let gw = text_size(dc, f, g).0;
+            SelectObject(dc, f);
+            text(dc, g, row(*x, *x + gw), c, DT_LEFT);
+            *x += gw + sc(SEP);
+        };
         match p.part.icon {
             Icon::None => {}
-            Icon::Nerd(g, c) => {
-                let gw = text_size(dc, logo_font(), g).0;
-                SelectObject(dc, logo_font());
-                text(dc, g, row(x, x + gw), c, DT_LEFT);
-                x += gw + sc(SEP);
-            }
-            Icon::Glyph(g, c) => {
-                let gw = text_size(dc, f_glyph, g).0;
-                SelectObject(dc, f_glyph);
-                text(dc, g, row(x, x + gw), c, DT_LEFT);
-                x += gw + sc(SEP);
-            }
-            Icon::Net => {
-                net_icon(dc, x + icon_sc(8), mid, icon_sc(16), f_glyph);
-                x += icon_sc(16) + sc(SEP);
-            }
+            Icon::Logo(g, c) => glyph(dc, big_fonts()[0], g, c, &mut x),
+            Icon::Nerd(g, c) => glyph(dc, big_fonts()[4], g, c, &mut x),
+            Icon::Glyph(g, c) => glyph(dc, f_glyph, g, c, &mut x),
             Icon::App(ic, ref wins) => {
-                let s = icon_sc(18);
+                let s = icon_sc(22);
                 task_icon(dc, ic, x, mid - s / 2, s, false, wins);
+                let cx = (p.l + p.r) / 2;
                 if wins.contains(&fg) {
-                    let cx = (p.l + p.r) / 2;
                     fill(dc, RECT { left: cx - sc(5), top: bot - sc(2), right: cx + sc(5), bottom: bot }, pal().accent, sc(1)); // the app in front
+                } else if !wins.is_empty() {
+                    fill(dc, RECT { left: cx - sc(1), top: bot - sc(2), right: cx + sc(1), bottom: bot }, pal().dim, sc(2)); // running; a pin alone has no mark
                 }
             }
             Icon::Tray(ic) => {
@@ -347,14 +415,10 @@ pub(super) unsafe fn paint(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
                 chevron(dc, x + icon_sc(5), mid, icon_sc(4), if open { 0.0 } else { 180.0 }, pal().dim);
             }
         }
-        let (_, tw, _) = widths(dc, &p.part, cur_ws, fonts);
         if !p.part.text.is_empty() {
-            SelectObject(dc, font(id, cur_ws, fonts));
+            let (_, tw) = widths(dc, &p.part, cur_ws, fonts);
+            SelectObject(dc, font(&p.part, cur_ws, fonts));
             text(dc, &p.part.text, row(x, x + tw), col, DT_LEFT);
-        }
-        if !p.part.sub.is_empty() {
-            SelectObject(dc, fonts[1]);
-            text(dc, &p.part.sub, row(x + tw + sc(SEP), p.r), pal().dim, DT_LEFT);
         }
     }
 }

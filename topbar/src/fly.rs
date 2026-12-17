@@ -470,11 +470,13 @@ fn rects(k: Kind) -> Vec<(RECT, Act)> {
             let f = filtered();
             let s = SCROLL.get();
             let mut v: Vec<_> = (0..start_rows()).filter(|i| s + i < f.len()).map(|i| (app_rect(w, i), Act::App(s + i))).collect();
-            if crate::opt(crate::Opt::NoStore) == 0 {
+            if crate::opt(crate::Opt::NoStore) == 0 && !rofi() {
                 v.push((r(20, 66, w - 20, 118), Act::Store));
             }
             v.extend((0..4u8).map(|i| (r(w - 16 - 4 * 44 + 44 * i as i32, h - 52, w - 16 - 4 * 44 + 44 * (i as i32 + 1) - 4, h - 12), Act::Power(i))));
-            v.push((r(w - 58, 24, w - 26, 52), Act::Keyboard)); // inside the search field, at its right end
+            if !rofi() {
+                v.push((r(w - 58, 24, w - 26, 52), Act::Keyboard)); // inside the search field, at its right end
+            }
             v
         }
     }
@@ -739,7 +741,7 @@ pub fn toggle(k: Kind) {
         }
         let (w, h) = (sc(size(k).0), sc(size(k).1));
         let sw = GetSystemMetrics(SM_CXSCREEN);
-        let x = if vert() { side_x(w) } else { match k {
+        let x = if k == Kind::Start && rofi() { (sw - w) / 2 } else if vert() { side_x(w) } else { match k {
             Kind::Start => if i18n::style::start_left() || i18n::style::align_left() { sc(8) } else { (sw - w) / 2 },
             Kind::Menu => MENU_X.get().min(sw - w - sc(8)).max(sc(8)),
             _ => sw - w - sc(8),
@@ -747,7 +749,7 @@ pub fn toggle(k: Kind) {
         let class = wide("topbar_fly");
         // min/max, not clamp: a page taller than the screen (the bar page at 150 %) made clamp panic and the menu never
         // showed on a side bar (#271)
-        let fy = if vert() && k == Kind::Menu { (MENU_X.get() - h / 2).min(GetSystemMetrics(SM_CYSCREEN) - h - sc(8)).max(sc(8)) } else { pop_y(h) }; // above the bar (below it at the top of the screen)
+        let fy = if k == Kind::Start && rofi() { (GetSystemMetrics(SM_CYSCREEN) - h) / 2 /* the launcher: the middle of the screen */ } else if vert() && k == Kind::Menu { (MENU_X.get() - h / 2).min(GetSystemMetrics(SM_CYSCREEN) - h - sc(8)).max(sc(8)) } else { pop_y(h) }; // above the bar (below it at the top of the screen)
         let hw = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_LAYERED, class.as_ptr(), null(), WS_POPUP, x, fy + sc(14), w, h, null_mut(), null_mut(), GetModuleHandleW(null()), null());
         if hw.is_null() { return; }
         SetLayeredWindowAttributes(hw, 0, 0, LWA_ALPHA); // starts invisible, anim_step fades it in
@@ -813,6 +815,12 @@ unsafe fn launch(i: usize) -> bool {
     }
     if app.is_store {
         bump_name(&app.name); // open() counts only .lnk files
+    }
+    // Ctrl+Shift+Enter / Ctrl+Shift+click runs it as administrator, as in Windows' Start (Store apps have no file for that)
+    if !app.path_str.starts_with("shell:") && GetKeyState(VK_CONTROL as i32) < 0 && GetKeyState(VK_SHIFT as i32) < 0 {
+        AllowSetForegroundWindow(u32::MAX); // ASFW_ANY, as open() does
+        ShellExecuteW(null_mut(), wide("runas").as_ptr(), app.path.as_ptr(), null(), null(), SW_SHOWNORMAL);
+        return true;
     }
     open(&app.path);
     true
@@ -1302,7 +1310,7 @@ unsafe extern "system" fn proc(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
                     return 0;
                 }
             } else if k == Kind::Start {
-                if c == 13 {
+                if c == 13 || c == 10 { // 10: Enter with Ctrl held
                     if launch(SEL.get()) {
                         close();
                         return 0;
@@ -1424,12 +1432,12 @@ mod tests {
 
     #[test]
     fn start_keeps_its_rows_on_a_short_screen() {
-        use super::{rows_in, ROWS};
-        assert_eq!(rows_in(640, 128), ROWS); // the usual panel: ten rows under the store banner
-        assert_eq!(rows_in(640, 66), ROWS, "no banner: still ten, the panel keeps its size");
-        assert_eq!(rows_in(480, 128), 6); // 1600x1200 at 200 %: a shorter panel, the search field stays on screen
-        assert_eq!(rows_in(128 + 112 + 3 * 40, 128), 3);
-        assert_eq!(rows_in(100, 128), 0, "nonsense in, nothing out");
+        use super::{rows_in, ROWS, START_FOOT};
+        assert_eq!(rows_in(640, 128, START_FOOT), ROWS); // the usual panel: ten rows under the store banner
+        assert_eq!(rows_in(640, 66, START_FOOT), ROWS, "no banner: still ten, the panel keeps its size");
+        assert_eq!(rows_in(480, 128, START_FOOT), 6); // 1600x1200 at 200 %: a shorter panel, the search field stays on screen
+        assert_eq!(rows_in(128 + 112 + 3 * 40, 128, START_FOOT), 3);
+        assert_eq!(rows_in(100, 128, START_FOOT), 0, "nonsense in, nothing out");
     }
 
     /// A window's row in an app's menu has a × of its own, inside the row and on top of it; other rows have none (#401).

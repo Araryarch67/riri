@@ -137,15 +137,20 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
             // Win+Shift+S is our own region clipper (also under Explorer); without explorer nobody opens the screen
             // capture either: PrtSc (when Windows is set to snip with it; otherwise it copies the screen by itself) does it here
             let held = |vk: u16| GetAsyncKeyState(vk as i32) < 0;
-            // Ctrl+Alt+T runs the same tiling action as the bar settings window, once per key press; Ctrl+Alt+F floats a
-            // window while the Waybar style tiles (and is left to the apps otherwise)
-            let float = k.vkCode == b'F' as u32 && crate::tiling::ACTIVE.load(Relaxed);
-            if k.vkCode == b'T' as u32 || float {
+            // Ctrl+Shift+Esc: riri's Task Manager when it was built next to the bar; without it Windows opens its own
+            if k.vkCode == VK_ESCAPE as u32 && down0 && held(VK_CONTROL) && held(VK_SHIFT) && !held(VK_MENU) && !held(VK_LWIN) && !held(VK_RWIN)
+                && let Some(rt) = winrust_common::beside_me("rtaskmgr-win32.exe")
+            {
+                std::thread::spawn(move || unsafe { open(&wide(&rt.to_string_lossy())) });
+                return 1;
+            }
+            // Ctrl+Alt+T runs the same tiling action as the bar settings window, once per key press
+            if k.vkCode == b'T' as u32 {
                 if !down0 {
                     if TILE_KEY_DOWN.swap(false, Relaxed) { return 1; }
                 } else if held(VK_CONTROL) && held(VK_MENU) && !held(VK_SHIFT) && !held(VK_LWIN) && !held(VK_RWIN) {
                     if !TILE_KEY_DOWN.swap(true, Relaxed) {
-                        PostMessageW(BAR.load(Relaxed) as HWND, TILE_WINDOWS, float as usize, 0);
+                        PostMessageW(BAR.load(Relaxed) as HWND, TILE_WINDOWS, 0, 0);
                     }
                     return 1;
                 }
@@ -208,7 +213,13 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
                     keybd_event(0xE8, 0, 0, 0); // a key between Win down and up: no Start menu on release
                     keybd_event(0xE8, 0, KEYEVENTF_KEYUP, 0);
                     match k.vkCode {
-                        0x45 => { std::thread::spawn(|| unsafe { open(&wide(winrust_common::THIS_PC)); }); }
+                        0x45 => {
+                            // riri's file manager when it was built next to the bar, else whatever opens This PC
+                            std::thread::spawn(|| match winrust_common::beside_me("rust-explorer.exe") {
+                                Some(rx) => _ = winrust_common::launch::executable_args(&rx, &[winrust_common::THIS_PC]),
+                                None => unsafe { open(&wide(winrust_common::THIS_PC)) },
+                            });
+                        }
                         0x44 => { std::thread::spawn(winrust_common::desktop::toggle); }
                         _ => { std::thread::spawn(|| winrust_common::settings::open("ms-settings:")); }
                     }

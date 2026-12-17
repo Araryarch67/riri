@@ -47,8 +47,10 @@ The taskbar replacement. `main.rs` holds types, shared state, the window procedu
 | `preview_material.rs` | Per-pixel background for the two window preview popups. A normal DWM window, rather than a layered window, kee |
 | `quick.rs` | the quick settings states and switches |
 | `rem.rs` | Reminders of the calendar flyout: added for a day with "HH:MM text", kept in `%APPDATA%\topbar-reminders.txt` |
-| `rice.rs` | the Waybar style's status bar: Start and the virtual desktops, the time, the readings and the tray in a thin strip. |
-| `tiling.rs` | the Waybar style's dwindle tiling (Ctrl+Alt+T, Ctrl+Alt+F floats a window); `dwindle` is pure and tested. |
+| `rice.rs` | the Waybar style's status bar: Start, the virtual desktops and apps, then the tray and the readings as a connected group of coloured pills (Material 3). |
+| `ink.rs` | the Ink style's floating side bar on the left: the cells top and bottom, their hit test and centres, and painting |
+| `borders.rs` | the Waybar style's coloured window borders (DWM, Windows 11). |
+| `homes.rs` | apps stay on their virtual desktop: a window shown again elsewhere is moved home (undocumented COM, 24H2 ids). |
 | `run.rs` | the keyboard hook and the Win-key shortcuts |
 | `second.rs` | a bar on every other monitor (#124), like Windows 11's: Start, the same pins and windows, the clock, and the t |
 | `settings.rs` | the bar's settings window (the gear, "Bar settings" in the bar's right-click menu): sections on the left, the |

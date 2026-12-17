@@ -49,7 +49,7 @@ pub(super) fn snap_target(pt: POINT, a: RECT, gap: i32, zone: i32) -> Option<Sna
 /// Explorer snaps by itself and offers the other windows (Snap Assist): a resize after it undid both. Not in the status
 /// bar's style, whose gaps are appbars on the edges (gap_bars): Windows does not snap against those.
 unsafe fn drop_target(w: HWND) -> Option<(Snap, RECT)> {
-    if (!rice() && !find_other("Shell_TrayWnd").is_null()) || IsWindowVisible(w) == 0 || IsZoomed(w) != 0 || crate::tiling::is_tiled(w) {
+    if (!rice() && !find_other("Shell_TrayWnd").is_null()) || IsWindowVisible(w) == 0 || IsZoomed(w) != 0 {
         return None;
     }
     if GetWindowLongW(w, GWL_STYLE) as u32 & WS_THICKFRAME == 0 {
@@ -152,9 +152,6 @@ pub(super) unsafe extern "system" fn snap_proc(_: windows_sys::Win32::UI::Access
     preview_drag(null_mut());
     if IsWindowVisible(w) == 0 || IsZoomed(w) != 0 {
         return;
-    }
-    if crate::tiling::dropped(w) {
-        return; // a tiled window: swapped with the one it was dropped on, or back in its place
     }
     if stick() && !edge_snap(w) {
         let r = frame(w);

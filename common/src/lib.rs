@@ -60,9 +60,15 @@ pub fn wlan_api() -> bool {
     })
 }
 
-/// The installed rust-explorer.
+/// `name` next to the running program: riri builds its apps into one folder with the bar and installs nothing. That
+/// folder is as trusted as the running program itself (whoever can write the one can swap the other).
+pub fn beside_me(name: &str) -> Option<PathBuf> {
+    std::env::current_exe().ok()?.parent().map(|d| d.join(name)).filter(|p| p.is_file())
+}
+
+/// riri's rust-explorer (next to the bar), else the installed one.
 pub fn file_manager() -> Option<PathBuf> {
-    std::env::var_os("ProgramFiles").map(|pf| PathBuf::from(pf).join(r"rust-explorer\rust-explorer.exe")).filter(|p| p.is_file())
+    beside_me("rust-explorer.exe").or_else(|| std::env::var_os("ProgramFiles").map(|pf| PathBuf::from(pf).join(r"rust-explorer\rust-explorer.exe")).filter(|p| p.is_file()))
 }
 
 /// Redirect Windows Explorer entry points only while the replacement is enabled.

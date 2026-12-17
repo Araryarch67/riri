@@ -471,7 +471,7 @@ pub(super) unsafe fn paint(hwnd: HWND) {
     GetClientRect(hwnd, &mut cr);
     let h = cr.bottom;
     BUSY.set(false);
-    let alpha = if rice() { 0 } else { bar_alpha() }; // the status bar's islands float over a see-through strip
+    let alpha = bar_alpha();
     let dc = CreateCompatibleDC(wdc);
     let (bmp, bits) = back_buffer(wdc, cr.right, h, alpha < 255);
     let old = SelectObject(dc, bmp);
@@ -484,6 +484,10 @@ pub(super) unsafe fn paint(hwnd: HWND) {
 
     'horiz: {
 
+    if ink() {
+        ink::paint(dc, cr, [f_txt, f_small, f_glyph, f_bold]);
+        break 'horiz;
+    }
     if vert() {
         paint_vert(dc, cr, [f_txt, f_small, f_glyph, f_bold]);
         break 'horiz;

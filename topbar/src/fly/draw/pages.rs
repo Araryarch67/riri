@@ -556,28 +556,107 @@ pub(super) unsafe fn paint_menu(dc: HDC, k: Kind, w: i32, f_txt: HFONT, f_small:
         });
 }
 
+/// The wallpaper filling `rc` like a cover (cropped, not stretched), its corners rounded by `rad`; the launcher's left
+/// panel. The scaled picture is kept until the wallpaper or the size changes.
+unsafe fn wallpaper_panel(dc: HDC, rc: RECT, rad: i32) {
+    use windows_sys::Win32::Graphics::GdiPlus::*;
+    type Key = (Option<std::path::PathBuf>, Option<std::time::SystemTime>, i32, i32);
+    thread_local! {
+        static PIC: std::cell::RefCell<(Option<Key>, usize)> = const { std::cell::RefCell::new((None, 0)) }; // key, GpBitmap
+    }
+    let (w, h) = (rc.right - rc.left, rc.bottom - rc.top);
+    if w <= 0 || h <= 0 {
+        return;
+    }
+    let (path, time) = i18n::wallpaper::stamp();
+    let key = (path.clone(), time, w, h);
+    let bmp = PIC.with_borrow_mut(|(k, b)| {
+        if k.as_ref() != Some(&key) {
+            if *b != 0 {
+                GdipDisposeImage(*b as *mut GpImage);
+                *b = 0;
+            }
+            *k = Some(key);
+            // shortcut: decodes the picture on the UI thread the first time Start opens (a 4K JPEG: ~100 ms); move it to a
+            // worker if that shows as a stall.
+            let mut img: *mut GpImage = null_mut();
+            if let Some(p) = path && GdipLoadImageFromFile(wide(&p.to_string_lossy()).as_ptr(), &mut img) == 0 {
+                let (mut iw, mut ih) = (0u32, 0u32);
+                GdipGetImageWidth(img, &mut iw);
+                GdipGetImageHeight(img, &mut ih);
+                let mut out: *mut GpBitmap = null_mut();
+                if iw > 0 && ih > 0 && GdipCreateBitmapFromScan0(w, h, 0, 0xE200B, null(), &mut out) == 0 { // PixelFormat32bppPARGB
+                    // the largest part of the picture with the panel's proportions, from its middle
+                    let (iw, ih) = (iw as i64, ih as i64);
+                    let (sw, sh) = if iw * h as i64 > ih * w as i64 { (ih * w as i64 / h as i64, ih) } else { (iw, iw * h as i64 / w as i64) };
+                    let mut g: *mut GpGraphics = null_mut();
+                    GdipGetImageGraphicsContext(out as *mut GpImage, &mut g);
+                    GdipSetInterpolationMode(g, InterpolationModeHighQualityBicubic);
+                    GdipDrawImageRectRectI(g, img, 0, 0, w, h, ((iw - sw) / 2) as i32, ((ih - sh) / 2) as i32, sw as i32, sh as i32, UnitPixel, null(), 0, null_mut());
+                    GdipDeleteGraphics(g);
+                    *b = out as usize;
+                }
+                GdipDisposeImage(img);
+            }
+        }
+        *b
+    });
+    if bmp == 0 {
+        fill(dc, rc, mix(pal().bg, pal().accent, 0.18), rad); // no picture: a tinted panel
+        return;
+    }
+    // a texture brush through a rounded path: anti-aliased corners
+    let mut g: *mut GpGraphics = null_mut();
+    if GdipCreateFromHDC(dc, &mut g) != 0 {
+        return;
+    }
+    GdipSetSmoothingMode(g, SmoothingModeAntiAlias);
+    GdipSetPixelOffsetMode(g, PixelOffsetModeHalf);
+    let mut brush: *mut GpTexture = null_mut();
+    GdipCreateTexture(bmp as *mut GpImage, WrapModeClamp, &mut brush);
+    GdipTranslateTextureTransform(brush, rc.left as f32, rc.top as f32, MatrixOrderAppend);
+    let (x, y, w, h, d) = (rc.left as f32, rc.top as f32, w as f32, h as f32, (2 * rad) as f32);
+    let mut path: *mut GpPath = null_mut();
+    GdipCreatePath(FillModeAlternate, &mut path);
+    GdipAddPathArc(path, x, y, d, d, 180.0, 90.0);
+    GdipAddPathArc(path, x + w - d, y, d, d, 270.0, 90.0);
+    GdipAddPathArc(path, x + w - d, y + h - d, d, d, 0.0, 90.0);
+    GdipAddPathArc(path, x, y + h - d, d, d, 90.0, 90.0);
+    GdipClosePathFigure(path);
+    GdipFillPath(g, brush as *mut GpBrush, path);
+    GdipDeletePath(path);
+    GdipDeleteBrush(brush as *mut GpBrush);
+    GdipDeleteGraphics(g);
+}
+
 pub(super) unsafe fn paint_start(dc: HDC, k: Kind, w: i32, h: i32, f_txt: HFONT, f_small: HFONT, f_glyph: HFONT) {
     let card = card();
     let over = OVER.get();
     let hot = |a: Act| over == Some(a);
     let g = |a: Act, rc: RECT, from: u32, to: u32, rad: i32| glow(dc, rc.top * 4096 + rc.left + 1_000_000, hot(a), rc, from, to, rad);
-        surface(dc, r(20, 20, w - 20, 56), card, sc(36));
+        let rofi = rofi();
+        // the search field: across the top, or over the list beside the wallpaper in the launcher
+        let (sx0, sy0, sx1, sy1) = if rofi { (ROFI_IMG + 12, 12, w - 12, 48) } else { (20, 20, w - 20, 56) };
+        if rofi {
+            wallpaper_panel(dc, r(8, 8, ROFI_IMG, h - 8), sc(12));
+        }
+        surface(dc, r(sx0, sy0, sx1, sy1), card, sc(if rofi { 12 } else { 36 }));
         SelectObject(dc, f_glyph);
-        text(dc, "\u{E721}", r(28, 20, 56, 56), pal().dim, DT_CENTER);
+        text(dc, "\u{E721}", r(sx0 + 8, sy0, sx0 + 36, sy1), pal().dim, DT_CENTER);
         SelectObject(dc, f_txt);
         let q = QUERY.with_borrow(|q| q.clone());
         if q.is_empty() {
-            text(dc, t!("Введите для поиска", "Type to search apps", ja: "アプリを検索", pt: "Digite para pesquisar apps", zh: "输入以搜索应用", es: "Escribe para buscar aplicaciones", de: "Zum Suchen nach Apps tippen", fr: "Saisissez du texte pour rechercher des applications", tr: "Uygulama aramak için yaz", tw: "輸入以搜尋應用程式"), r(64, 20, w - 64, 56), pal().dim, DT_LEFT);
+            text(dc, t!("Введите для поиска", "Type to search apps", ja: "アプリを検索", pt: "Digite para pesquisar apps", zh: "输入以搜索应用", es: "Escribe para buscar aplicaciones", de: "Zum Suchen nach Apps tippen", fr: "Saisissez du texte pour rechercher des applications", tr: "Uygulama aramak için yaz", tw: "輸入以搜尋應用程式"), r(sx0 + 44, sy0, sx1 - 44, sy1), pal().dim, DT_LEFT);
         } else {
-            text(dc, &q, r(64, 20, w - 64, 56), if SELALL.get() { pal().accent } else { pal().text }, DT_LEFT);
+            text(dc, &q, r(sx0 + 44, sy0, sx1 - 44, sy1), if SELALL.get() { pal().accent } else { pal().text }, DT_LEFT);
         }
         // a still caret: shows where the typing goes (#235)
         let mut tr = RECT { left: 0, top: 0, right: 0, bottom: 0 };
         if !q.is_empty() {
             DrawTextW(dc, wide(&q).as_ptr(), -1, &mut tr, DT_SINGLELINE | DT_NOPREFIX | DT_CALCRECT);
         }
-        let cx = (sc(64) + tr.right).min(sc(w - 64)) + sc(1);
-        fill(dc, RECT { left: cx, top: sc(28), right: cx + sc(1).max(1), bottom: sc(48) }, pal().accent, 0);
+        let cx = (sc(sx0 + 44) + tr.right).min(sc(sx1 - 44)) + sc(1);
+        fill(dc, RECT { left: cx, top: sc(sy0 + 8), right: cx + sc(1).max(1), bottom: sc(sy1 - 8) }, pal().accent, 0);
         if let Some((kr, ka)) = rects(k).into_iter().find(|(_, a)| *a == Act::Keyboard) {
             g(ka, kr, card, mix(card, pal().text, 0.1), sc(14));
             SelectObject(dc, f_glyph);
@@ -600,11 +679,11 @@ pub(super) unsafe fn paint_start(dc: HDC, k: Kind, w: i32, h: i32, f_txt: HFONT,
         let f = filtered();
         if f.is_empty() {
             if q.is_empty() {
-                text(dc, t!("Здесь пока пусто", "Nothing here yet", ja: "まだ何もありません", pt: "Nada aqui ainda", zh: "这里还什么都没有", es: "Todavía no hay nada aquí", de: "Hier ist noch nichts", fr: "Rien pour le moment", tr: "Şimdilik burada bir şey yok", tw: "這裡還沒有任何項目"), r(24, list_y(), w - 24, list_y() + 30), pal().text, DT_LEFT);
-                text(dc, t!("Перетащите приложение или файл на кнопку «Пуск», чтобы добавить", "Drag an app or file onto the Start button to add it", ja: "スタート ボタンにアプリやファイルをドラッグして追加します", pt: "Arraste um app ou arquivo para o botão Iniciar para adicionar", zh: "把应用或文件拖到“开始”按钮即可添加", es: "Arrastra una aplicación o un archivo al botón Inicio para agregarlo", de: "Ziehen Sie eine App oder Datei auf die Start-Schaltfläche, um sie hinzuzufügen", fr: "Faites glisser une application ou un fichier sur le bouton Démarrer pour l’ajouter", tr: "Eklemek için bir uygulamayı veya dosyayı Başlat düğmesine sürükle", tw: "將應用程式或檔案拖曳到「開始」按鈕即可新增"), r(24, list_y() + 30, w - 24, list_y() + 58), pal().dim, DT_LEFT);
-                text(dc, t!("Или найдите приложение и добавьте его из меню по правой кнопке", "Or search an app and right-click it → Add to Start", ja: "またはアプリを検索し、右クリックして「スタートに追加」を選びます", pt: "Ou pesquise um app e use o menu do botão direito → Adicionar ao Iniciar", zh: "或者搜索应用，右键点击 → 添加到开始菜单", es: "O busca una aplicación y haz clic derecho → Agregar a Inicio", de: "Oder suchen Sie eine App und klicken Sie mit der rechten Maustaste darauf → Zu Start hinzufügen", fr: "Ou recherchez une application et faites un clic droit dessus → Ajouter à Démarrer", tr: "Ya da uygulamayı ara ve sağ tıkla → Başlat'a ekle", tw: "或搜尋應用程式並按一下右鍵 → 新增至「開始」"), r(24, list_y() + 58, w - 24, list_y() + 86), pal().dim, DT_LEFT);
+                text(dc, t!("Здесь пока пусто", "Nothing here yet", ja: "まだ何もありません", pt: "Nada aqui ainda", zh: "这里还什么都没有", es: "Todavía no hay nada aquí", de: "Hier ist noch nichts", fr: "Rien pour le moment", tr: "Şimdilik burada bir şey yok", tw: "這裡還沒有任何項目"), r(if rofi { ROFI_IMG + 24 } else { 24 }, list_y(), w - 24, list_y() + 30), pal().text, DT_LEFT);
+                text(dc, t!("Перетащите приложение или файл на кнопку «Пуск», чтобы добавить", "Drag an app or file onto the Start button to add it", ja: "スタート ボタンにアプリやファイルをドラッグして追加します", pt: "Arraste um app ou arquivo para o botão Iniciar para adicionar", zh: "把应用或文件拖到“开始”按钮即可添加", es: "Arrastra una aplicación o un archivo al botón Inicio para agregarlo", de: "Ziehen Sie eine App oder Datei auf die Start-Schaltfläche, um sie hinzuzufügen", fr: "Faites glisser une application ou un fichier sur le bouton Démarrer pour l’ajouter", tr: "Eklemek için bir uygulamayı veya dosyayı Başlat düğmesine sürükle", tw: "將應用程式或檔案拖曳到「開始」按鈕即可新增"), r(if rofi { ROFI_IMG + 24 } else { 24 }, list_y() + 30, w - 24, list_y() + 58), pal().dim, DT_LEFT);
+                text(dc, t!("Или найдите приложение и добавьте его из меню по правой кнопке", "Or search an app and right-click it → Add to Start", ja: "またはアプリを検索し、右クリックして「スタートに追加」を選びます", pt: "Ou pesquise um app e use o menu do botão direito → Adicionar ao Iniciar", zh: "或者搜索应用，右键点击 → 添加到开始菜单", es: "O busca una aplicación y haz clic derecho → Agregar a Inicio", de: "Oder suchen Sie eine App und klicken Sie mit der rechten Maustaste darauf → Zu Start hinzufügen", fr: "Ou recherchez une application et faites un clic droit dessus → Ajouter à Démarrer", tr: "Ya da uygulamayı ara ve sağ tıkla → Başlat'a ekle", tw: "或搜尋應用程式並按一下右鍵 → 新增至「開始」"), r(if rofi { ROFI_IMG + 24 } else { 24 }, list_y() + 58, w - 24, list_y() + 86), pal().dim, DT_LEFT);
             } else {
-                text(dc, t!("Приложения не найдены", "No apps found", ja: "アプリが見つかりません", pt: "Nenhum app encontrado", zh: "未找到应用", es: "No se encontraron aplicaciones", de: "Keine Apps gefunden", fr: "Aucune application trouvée", tr: "Uygulama bulunamadı", tw: "找不到應用程式"), r(24, list_y(), w - 24, list_y() + 40), pal().dim, DT_LEFT);
+                text(dc, t!("Приложения не найдены", "No apps found", ja: "アプリが見つかりません", pt: "Nenhum app encontrado", zh: "未找到应用", es: "No se encontraron aplicaciones", de: "Keine Apps gefunden", fr: "Aucune application trouvée", tr: "Uygulama bulunamadı", tw: "找不到應用程式"), r(if rofi { ROFI_IMG + 24 } else { 24 }, list_y(), w - 24, list_y() + 40), pal().dim, DT_LEFT);
             }
         }
         let rs = rects(k);
@@ -663,7 +742,10 @@ pub(super) unsafe fn paint_start(dc: HDC, k: Kind, w: i32, h: i32, f_txt: HFONT,
                         SelectObject(dc, f_txt);
                         continue;
                     }
-                    text(dc, &app.name, RECT { left: rc.left + sc(52), top: rc.top, right: rc.right - sc(110), bottom: rc.bottom }, pal().text, DT_LEFT);
+                    text(dc, &app.name, RECT { left: rc.left + sc(52), top: rc.top, right: rc.right - sc(if rofi { 12 } else { 110 }), bottom: rc.bottom }, pal().text, DT_LEFT);
+                    if rofi {
+                        continue; // the launcher shows just the names
+                    }
                     SelectObject(dc, f_small);
                     let kind = if sel && !q.is_empty() { "Enter ↵" } else if app.is_store { t!("Приложение", "App", ja: "アプリ", pt: "App", zh: "应用", es: "Aplicación", fr: "Application", tr: "Uygulama", tw: "應用程式") } else { "" };
                     text(dc, kind, RECT { left: rc.right - sc(110), top: rc.top, right: rc.right - sc(14), bottom: rc.bottom }, pal().dim, DT_RIGHT);
@@ -691,7 +773,8 @@ pub(super) unsafe fn paint_start(dc: HDC, k: Kind, w: i32, h: i32, f_txt: HFONT,
             2 => t!("Нажмите ещё раз для перезагрузки", "Click again to restart", ja: "もう一度クリックで再起動", pt: "Clique de novo para reiniciar", zh: "再次点击以重启", es: "Haz clic de nuevo para reiniciar", de: "Zum Neustart erneut klicken", fr: "Cliquez à nouveau pour redémarrer", tr: "Yeniden başlatmak için tekrar tıkla", tw: "再按一下以重新啟動").to_string(),
             3 => t!("Нажмите ещё раз для выключения", "Click again to shut down", ja: "もう一度クリックでシャットダウン", pt: "Clique de novo para desligar", zh: "再次点击以关机", es: "Haz clic de nuevo para apagar", de: "Zum Herunterfahren erneut klicken", fr: "Cliquez à nouveau pour arrêter l’ordinateur", tr: "Kapatmak için tekrar tıkla", tw: "再按一下以關機").to_string(),
             _ if !note.is_empty() => note,
+            _ if crate::opt(crate::Opt::StartNoUser) != 0 => String::new(),
             _ => std::env::var("USERNAME").unwrap_or_default(),
         } };
-        text(dc, &hint, r(24, h - 52, w - 200, h - 12), pal().dim, DT_LEFT);
+        text(dc, &hint, r(if rofi { ROFI_IMG + 24 } else { 24 }, h - 52, w - 200, h - 12), pal().dim, DT_LEFT);
 }

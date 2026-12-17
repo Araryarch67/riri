@@ -15,6 +15,11 @@ pub(super) unsafe fn fullscreen_now(bar: HWND) -> bool {
     fullscreen_monitors(bar).iter().any(|m| (m[0], m[1]) == (0, 0))
 }
 
+/// A game (or another fullscreen app) is in front: nothing of ours may take the focus from it or touch its window.
+pub(super) unsafe fn game_in_front() -> bool {
+    fullscreen_now(BAR.load(Relaxed) as HWND)
+}
+
 /// Does a fullscreen window keep its monitor while `fg` has the focus? Yes unless something else was brought up on that
 /// very monitor: working on another screen does not end a video or a game on this one.
 pub(super) fn keeps_fullscreen(is_fg: bool, fg_is_desktop: bool, fg_on_its_monitor: bool) -> bool {

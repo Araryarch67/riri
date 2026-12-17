@@ -56,7 +56,7 @@ pub(super) fn fly_size() -> (usize, i32, i32) {
 pub(super) unsafe fn fly_pos(fw: i32, fh: i32) -> (i32, i32) {
     let scr = GetSystemMetrics(SM_CXSCREEN);
     let (bx, bw) = bar_x_w();
-    let cx = bx + if rice() { rice::center(bw, TAPP) } else { layout(if vert() { axis_len() } else { bw }).apps.0 + sc(12) }; // above the chevron
+    let cx = if ink() { side_gap() + ink::center(axis_len() - 2 * side_gap(), TAPP) } else { bx } + if ink() { 0 } else if rice() { rice::center(bw, TAPP) } else { layout(if vert() { axis_len() } else { bw }).apps.0 + sc(12) }; // above the chevron
     if vert() {
         (side_x(fw), (cx - fh / 2).min(GetSystemMetrics(SM_CYSCREEN) - fh - sc(8)).max(sc(8)))
     } else {

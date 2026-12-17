@@ -23,6 +23,7 @@ enum Kind {
     Radio(bool),
     Toggle(bool),
     Choice(Vec<String>, Option<usize>), // chips at the right end, the current one lit
+    Swatches(Vec<u32>, Option<usize>), // color dots at the right end, the current one ringed; one more "+" chip after them
     Action,
     Danger,
 }
@@ -91,14 +92,13 @@ fn title() -> &'static str {
 }
 
 /// (glyph, name, what it holds) of each section, in order.
-fn sections() -> [(&'static str, &'static str, &'static str); 8] {
+fn sections() -> [(&'static str, &'static str, &'static str); 7] {
     [
         ("\u{E790}", t!("Тема и цвета", "Theme and colors", ja: "テーマと色", pt: "Tema e cores", zh: "主题与颜色", es: "Tema y colores", de: "Design und Farben", fr: "Thème et couleurs", tr: "Tema ve renkler", tw: "佈景主題與色彩", ko: "테마 및 색상"), t!("Готовый вид панели и окон и ваши цвета поверх него", "A ready-made look for the bar and windows, and your colors on top", ja: "バーとウィンドウのできあいの外観と、その上に適用する色", pt: "Uma aparência pronta para a barra e as janelas, e suas cores por cima", zh: "任务栏和窗口的现成外观，以及在其上的自定义颜色", es: "Un aspecto listo para la barra y las ventanas, y tus colores encima", de: "Ein fertiges Aussehen für Leiste und Fenster, darüber Ihre Farben", fr: "Une apparence prête à l’emploi pour la barre et les fenêtres, personnalisée avec vos couleurs", tr: "Çubuk ve pencereler için hazır görünüm; üstüne kendi renklerini ekle", tw: "工作列與視窗的現成外觀，以及套用在其上的自訂色彩", ko: "작업 표시줄과 창의 기본 모양 및 사용자 지정 색상")),
-        ("\u{E8F1}", t!("Сохранённые виды", "Saved looks", ja: "保存した外観", pt: "Aparências salvas", zh: "已保存的外观", es: "Aspectos guardados", de: "Gespeicherte Designs", fr: "Apparences enregistrées", tr: "Kayıtlı görünümler", tw: "已儲存的外觀", ko: "저장된 모양"), t!("Свои наборы на любое настроение", "Your own looks for any mood", ja: "気分に合わせたオリジナルの外観", pt: "Suas próprias aparências para qualquer humor", zh: "随心保存自己的外观", es: "Tus propias apariencias para cada momento", de: "Eigene Designs für jede Stimmung", fr: "Vos apparences, selon vos envies", tr: "Her ruh hâline bir görünüm", tw: "依心情儲存自己的外觀", ko: "원하는 모양을 저장하고 다시 사용")),
         ("\u{E740}", t!("Положение и размер", "Position and size", ja: "位置とサイズ", pt: "Posição e tamanho", zh: "位置与大小", es: "Posición y tamaño", de: "Position und Größe", fr: "Position et taille", tr: "Konum ve boyut", tw: "位置與大小", ko: "위치 및 크기"), t!("У какого края экрана и насколько крупно", "Which edge of the screen, and how big", ja: "画面のどの端に置くか、どのくらいの大きさか", pt: "Em qual borda da tela e de que tamanho", zh: "位于屏幕哪一边，以及大小", es: "En qué borde de la pantalla y de qué tamaño", de: "An welchem Bildschirmrand und wie groß", fr: "Bord de l’écran et dimensions", tr: "Ekranın hangi kenarında, ne kadar büyük?", tw: "螢幕的哪一側，以及大小", ko: "작업 표시줄을 둘 화면 가장자리와 크기")),
         ("\u{E8A9}", t!("Кнопки на панели", "Buttons on the bar", ja: "バーのボタン", pt: "Botões na barra", zh: "任务栏按钮", es: "Botones de la barra", de: "Schaltflächen in der Leiste", fr: "Boutons de la barre", tr: "Çubuktaki düğmeler", tw: "工作列按鈕", ko: "작업 표시줄 버튼"), t!("Где они стоят и какие видны", "Where they sit and which are shown", ja: "ボタンの位置と表示するもの", pt: "Onde ficam e quais aparecem", zh: "按钮的位置以及显示哪些", es: "Dónde van y cuáles se muestran", de: "Wo sie stehen und welche angezeigt werden", fr: "Leur position et ceux qui sont affichés", tr: "Nerede duracaklar ve hangileri görünecek?", tw: "按鈕的位置與顯示項目", ko: "버튼 위치와 표시할 항목")),
+        ("\u{E71D}", t!("Меню Пуск", "Start menu", ja: "スタート メニュー", pt: "Menu Iniciar", zh: "开始菜单"), t!("Вид списка приложений и что в нём видно", "How the app launcher looks and what it shows", ja: "アプリ ランチャーの外観と表示内容", pt: "Aparência do lançador de apps e o que ele mostra", zh: "应用启动器的外观与显示内容")),
         ("\u{E7F4}", t!("Окна и уведомления", "Windows and notifications", ja: "ウィンドウと通知", pt: "Janelas e notificações", zh: "窗口与通知", es: "Ventanas y notificaciones", de: "Fenster und Benachrichtigungen", fr: "Fenêtres et notifications", tr: "Pencereler ve bildirimler", tw: "視窗與通知", ko: "창 및 알림"), t!("Как ведут себя окна, мониторы и уведомления", "How windows, monitors and notifications behave", ja: "ウィンドウ、モニター、通知の動作", pt: "Como janelas, monitores e notificações se comportam", zh: "窗口、显示器和通知的行为", es: "Cómo se comportan las ventanas, los monitores y las notificaciones", de: "Wie sich Fenster, Monitore und Benachrichtigungen verhalten", fr: "Comportement des fenêtres, des écrans et des notifications", tr: "Pencereler, ekranlar ve bildirimler nasıl davransın?", tw: "視窗、顯示器與通知的運作方式", ko: "창, 모니터 및 알림 동작 설정")),
-        ("\u{E7F8}", t!("Динамический остров", "Dynamic Island", ja: "ダイナミック アイランド", pt: "Ilha dinâmica", zh: "灵动岛"), t!("Капсула вверху экрана: часы, музыка, батарея", "A pill at the top of the screen: clock, music, battery", ja: "画面上部のピル: 時計、音楽、バッテリー", pt: "Uma cápsula no topo da tela: relógio, música, bateria", zh: "屏幕顶部的胶囊：时钟、音乐、电池")),
         ("\u{E774}", t!("Язык", "Language", ja: "言語", pt: "Idioma", zh: "语言", es: "Idioma", de: "Sprache", fr: "Langue", tr: "Dil", tw: "語言", ko: "언어"), t!("Язык панели", "The bar's language", ja: "バーの言語", pt: "Idioma da barra", zh: "任务栏语言", es: "Idioma de la barra", de: "Sprache der Leiste", fr: "Langue de la barre", tr: "Çubuğun dili", tw: "工作列語言", ko: "작업 표시줄 언어")),
         ("\u{E777}", t!("Сброс", "Reset", ja: "リセット", pt: "Restaurar", zh: "重置", es: "Restablecer", de: "Zurücksetzen", fr: "Réinitialiser", tr: "Sıfırla", tw: "重設", ko: "초기화"), t!("Тема, цвета, панель. Сохранённые виды останутся", "Theme, colors, bar. Saved looks stay", ja: "テーマ、色、バー。保存した外観は残ります", pt: "Tema, cores, barra. As aparências salvas permanecem", zh: "主题、颜色、任务栏。已保存的外观保留", es: "Tema, colores, barra. Los aspectos guardados se conservan", de: "Design, Farben, Leiste. Gespeicherte Designs bleiben erhalten", fr: "Thème, couleurs et barre. Les apparences enregistrées sont conservées", tr: "Tema, renkler ve çubuk sıfırlanır. Kayıtlı görünümler kalır", tw: "佈景主題、色彩、工作列。已儲存的外觀會保留", ko: "테마, 색상, 작업 표시줄을 초기화합니다. 저장한 모양은 유지됩니다.")),
     ]
@@ -118,16 +118,7 @@ pub(crate) fn style_name(s: i18n::style::Style) -> &'static str {
         Win11Light => t!("Windows 11 (светлая)", "Windows 11 Light", ja: "Windows 11 ライト", pt: "Windows 11 claro", zh: "Windows 11 浅色"),
         Win11Dark => t!("Windows 11 (тёмная)", "Windows 11 Dark", ja: "Windows 11 ダーク", pt: "Windows 11 escuro", zh: "Windows 11 深色"),
         Waybar => "Waybar",
-    }
-}
-
-pub(crate) fn side_name(s: i18n::style::Side) -> &'static str {
-    use i18n::style::Side::*;
-    match s {
-        Bottom => t!("Снизу", "Bottom", ja: "下", pt: "Embaixo", zh: "底部", es: "Abajo", de: "Unten", fr: "Bas", tr: "Alt", tw: "底部", ko: "아래"),
-        Top => t!("Сверху", "Top", ja: "上", pt: "Em cima", zh: "顶部", es: "Arriba", de: "Oben", fr: "Haut", tr: "Üst", tw: "頂端", ko: "위"),
-        Left => t!("Слева", "Left", ja: "左", pt: "Esquerda", zh: "左侧", es: "Izquierda", de: "Links", fr: "Gauche", tr: "Sol", tw: "左側", ko: "왼쪽"),
-        Right => t!("Справа", "Right", ja: "右", pt: "Direita", zh: "右侧", es: "Derecha", de: "Rechts", fr: "Droite", tr: "Sağ", tw: "右側", ko: "오른쪽"),
+        Ink => "Ink",
     }
 }
 
@@ -155,7 +146,7 @@ pub(crate) unsafe fn relook(moved: bool) {
 
 /// Bar transparency. Below 100 % only the background fades: the bar is then drawn with per-pixel alpha (see `present`).
 pub(crate) unsafe fn apply_opacity(hwnd: HWND) {
-    layer(hwnd, i18n::style::bar_opacity() < 100 || rice());
+    layer(hwnd, i18n::style::bar_opacity() < 100);
 }
 
 fn pct(v: impl std::fmt::Display) -> String {
@@ -164,15 +155,15 @@ fn pct(v: impl std::fmt::Display) -> String {
 
 /// The rows of section `s`, with what each one does.
 unsafe fn rows(s: usize) -> Vec<Row> {
-    use i18n::style::{self as st, ALL, PALS, Side, Theme};
+    use i18n::style::{self as st, ALL, PALS};
     match s {
         0 => {
             let mut v = vec![head(t!("Тема", "Theme", ja: "テーマ", pt: "Tema", zh: "主题", es: "Tema", de: "Design", fr: "Thème", tr: "Tema", tw: "佈景主題", ko: "테마"))];
-            for (k, &s) in ALL.iter().enumerate() {
+            for s in st::LINUX {
                 v.push(radio(style_name(s), s == style(), move || {
                     st::set_style(s);
                     relook(false);
-                }).swatch(PALS[k].accent).hint(if s.beta() { "BETA" } else { "" }));
+                }).swatch(PALS[ALL.iter().position(|&a| a == s).unwrap_or(0)].accent));
             }
             v.push(head(t!("Цвета поверх темы", "Colors on top of the theme", ja: "テーマの上に適用する色", pt: "Cores sobre o tema", zh: "在主题之上的颜色", es: "Colores sobre el tema", de: "Farben über dem Design", fr: "Couleurs personnalisées par-dessus le thème", tr: "Temanın üstüne renk ekle", tw: "覆蓋於佈景主題上的色彩", ko: "테마 색상 사용자 지정")));
             let names = [
@@ -189,7 +180,15 @@ unsafe fn rows(s: usize) -> Vec<Row> {
             let now = [p.bg, p.line, p.hover, p.active, p.accent, p.text, p.dim]; // what is shown now: the dialog starts there
             for (i, n) in names.into_iter().enumerate() {
                 let mine = if cur[i] != u32::MAX { t!("свой", "custom", ja: "カスタム", pt: "personalizada", zh: "自定义", es: "personalizado", de: "eigene", fr: "personnalisé", tr: "özel", tw: "自訂", ko: "사용자 지정") } else { "" };
-                v.push(Row::new(n, Kind::Action, move |_| pick_color(i, now[i])).swatch(now[i]).hint(mine));
+                let cs: Vec<u32> = if i == 4 { MOCHA_ACCENTS.map(mocha).to_vec() } else { MOCHA_GREYS.map(mocha).to_vec() };
+                let on = cs.iter().position(|&c| c == now[i]);
+                v.push(Row::new(n, Kind::Swatches(cs.clone(), on), move |k| match cs.get(k) {
+                    Some(&c) => {
+                        st::set_custom_color(i, Some(c));
+                        relook(false);
+                    }
+                    None => pick_color(i, now[i]), // "+": any color, in the Windows dialog
+                }).swatch(now[i]).hint(mine));
             }
             v.push(Row::new(t!("Вернуть цвета темы", "Back to the theme's colors", ja: "テーマの色に戻す", pt: "Voltar às cores do tema", zh: "恢复主题颜色", es: "Volver a los colores del tema", de: "Zurück zu den Farben des Designs", fr: "Rétablir les couleurs du thème", tr: "Temanın renklerine dön", tw: "還原為佈景主題色彩", ko: "테마 색상으로 되돌리기"), Kind::Danger, |_| {
                 st::reset_custom();
@@ -205,85 +204,14 @@ unsafe fn rows(s: usize) -> Vec<Row> {
             v
         }
         1 => {
-            let list = st::themes();
-            let now = Theme::current("");
-            let mut v = vec![head(if list.is_empty() { t!("Пока пусто: настройте вид и сохраните", "None yet: set up a look and save it", ja: "まだありません: 外観を設定して保存してください", pt: "Nenhum ainda: monte uma aparência e salve", zh: "暂无：设置好外观后保存", es: "Ninguna todavía: crea una apariencia y guárdala", de: "Noch keine: Gestalten Sie ein Design und speichern Sie es", fr: "Aucune pour le moment : configurez une apparence et enregistrez-la", tr: "Henüz yok: bir görünüm ayarla ve kaydet", tw: "尚無外觀：設定好外觀後即可儲存", ko: "저장된 모양이 없습니다. 모양을 설정한 뒤 저장하세요.") } else { t!("Мои виды", "My looks", ja: "マイ外観", pt: "Minhas aparências", zh: "我的外观", es: "Mis aspectos", de: "Meine Designs", fr: "Mes apparences", tr: "Görünümlerim", tw: "我的外觀", ko: "내 모양") })];
-            for (k, th) in list.iter().enumerate() {
-                let accent = if th.colors[4] != u32::MAX { th.colors[4] } else { PALS[ALL.iter().position(|&s| s == th.style).unwrap_or(0)].accent };
-                let same = (th.style, th.colors, th.opacity) == (now.style, now.colors, now.opacity);
-                v.push(radio(th.name.clone(), same, move || {
-                    if let Some(t) = st::themes().get(k) {
-                        t.apply();
-                        relook(false);
-                    }
-                }).swatch(accent).hint(style_name(th.style)));
-            }
-            // Follow Windows: one saved look for the light app mode, one for the dark; a click takes the next one
-            if !list.is_empty() {
-                let names = st::windows_looks();
-                v.push(head(t!("Как в Windows", "Follow Windows", ja: "Windows に合わせる", pt: "Seguir o Windows", zh: "跟随 Windows")));
-                for light in [true, false] {
-                    let label = if light { t!("Светлый", "Light", ja: "ライト", pt: "Claro", zh: "浅色") } else { t!("Тёмный", "Dark", ja: "ダーク", pt: "Escuro", zh: "深色") };
-                    let cur = if light { &names.light } else { &names.dark };
-                    let hint = if cur.is_empty() { t!("Выбрать…", "Choose…", ja: "選択…", pt: "Escolher…", zh: "选择…").to_string() } else { cur.clone() };
-                    v.push(Row::new(label, Kind::Action, move |_| {
-                        let list = st::themes();
-                        let mut names = st::windows_looks();
-                        let slot = if light { &mut names.light } else { &mut names.dark };
-                        let next = list.iter().position(|t| t.name == *slot).map_or(0, |i| (i + 1) % list.len().max(1));
-                        if let Some(t) = list.get(next) {
-                            *slot = t.name.clone();
-                            let _ = st::set_windows_looks(&names);
-                            relook(true);
-                        }
-                    }).hint(hint));
-                }
-                if names != st::WindowsLooks::default() {
-                    v.push(Row::new(t!("Использовать постоянный вид", "Use the fixed look", ja: "固定の外観を使う", pt: "Usar aparência fixa", zh: "恢复固定外观"), Kind::Action, |_| {
-                        let _ = st::set_windows_looks(&Default::default());
-                        relook(true);
-                    }));
-                }
-            }
-            if !list.is_empty() {
-                v.push(head("")); // the button on a card of its own
-            }
-            v.push(Row::new(t!("Запомнить то, что сейчас на экране", "Save what is on screen now", ja: "今の外観を保存", pt: "Salvar o que está na tela agora", zh: "保存当前外观", es: "Guardar lo que se ve ahora", de: "Aktuelle Ansicht speichern", fr: "Enregistrer l’apparence actuelle", tr: "Ekrandaki görünümü kaydet", tw: "儲存目前畫面外觀", ko: "현재 모양 저장"), Kind::Action, |_| {
-                let mut list = st::themes();
-                let name = |n: usize| tf!("Шаблон {}", "Template {}", ja: "テンプレート {}", pt: "Modelo {}", zh: "模板 {}", es: "Plantilla {}", de: "Vorlage {}", fr: "Modèle {}", tr: "Şablon {}", tw: "範本 {}", ko: "테마 {}", n);
-                let n = (1..).find(|&n| !list.iter().any(|t| t.name == name(n))).unwrap_or(1);
-                list.push(Theme::current(&name(n)));
-                st::save_themes(&list);
-            }));
-            if !list.is_empty() {
-                v.push(head(t!("Удалить шаблон", "Delete a template", ja: "テンプレートを削除", pt: "Excluir um modelo", zh: "删除模板", es: "Eliminar una plantilla", de: "Vorlage löschen", fr: "Supprimer un modèle", tr: "Şablonu sil", tw: "刪除範本", ko: "저장된 모양 삭제")));
-                for (k, th) in list.iter().enumerate() {
-                    v.push(Row::new(th.name.clone(), Kind::Danger, move |_| {
-                        let mut list = st::themes();
-                        if k < list.len() {
-                            list.remove(k);
-                            st::save_themes(&list);
-                            relook(false);
-                        }
-                    }).hint(style_name(th.style)));
-                }
-            }
-            v
-        }
-        2 => {
-            let sides: Vec<_> = [Side::Bottom, Side::Top, Side::Left, Side::Right].into_iter().map(|s| (s, side_name(s).to_string())).collect();
             let delays: Vec<_> = [500u32, 1000, 2000, 5000].into_iter().map(|ms| (ms, tf!("{} с", "{} s", ja: "{} 秒", pt: "{} s", zh: "{} 秒", tr: "{} sn", tw: "{} 秒", ko: "{}초", ms as f32 / 1000.0))).collect();
             let sizes: Vec<_> = (0..3u8).map(|n| (n, size_name(n).to_string())).collect();
             let icons: Vec<_> = [50u8, 60, 70, 80, 90, 100].into_iter().map(|v| (v, pct(v))).collect();
             let mut app_icons = vec![(0u32, t!("Авто", "Auto", ja: "自動", pt: "Auto", zh: "自动").to_string())];
             app_icons.extend(crate::APP_ICON_SIZES.iter().map(|&v| (v, format!("{v} px"))));
             let texts: Vec<_> = [85u32, 100, 110, 125].into_iter().map(|v| (v, pct(v))).collect();
-            let mut rows = vec![
+            let rows = vec![
                 head(t!("Положение", "Position", ja: "位置", pt: "Posição", zh: "位置", es: "Posición", tr: "Konum", tw: "位置", ko: "위치")),
-                choice(t!("Где панель", "Where the bar is", ja: "バーの位置", pt: "Onde fica a barra", zh: "任务栏位置", es: "Dónde está la barra", de: "Wo die Leiste ist", fr: "Position de la barre", tr: "Çubuk nerede dursun?", tw: "工作列所在位置", ko: "작업 표시줄 위치"), &sides, st::side(), |s| {
-                    st::set_side(s);
-                    relook(true);
-                }),
                 choice(t!("Прятать панель, пока она не нужна", "Hide the bar until needed", ja: "必要なときだけバーを表示", pt: "Esconder a barra até ser necessária", zh: "不用时隐藏任务栏", es: "Ocultar la barra hasta que haga falta", de: "Leiste ausblenden, bis sie gebraucht wird", fr: "Masquer la barre jusqu’à ce qu’elle soit nécessaire", tr: "Gerekene kadar çubuğu gizle", tw: "不使用時自動隱藏工作列", ko: "필요할 때까지 작업 표시줄 숨기기"), &[
                     (st::AutoHide::Off, t!("Нет", "Off", ja: "オフ", pt: "Não", zh: "关闭", es: "No", de: "Aus", fr: "Non", tr: "Kapalı", tw: "關閉", ko: "끔").to_string()),
                     (st::AutoHide::Smart, t!("Под окном", "Under windows", ja: "重なる時", pt: "Sob janelas", zh: "被遮挡时", es: "Bajo ventanas", de: "Bei Fenstern", fr: "Sous fenêtre", tr: "Pencerede", tw: "被遮擋時", ko: "창에 가릴 때").to_string()),
@@ -300,10 +228,6 @@ unsafe fn rows(s: usize) -> Vec<Row> {
                     st::set_bar_size(n);
                     relook(true);
                 }),
-                toggle(t!("Длина по содержимому", "Length fits the contents", ja: "内容に合わせた幅", pt: "Comprimento conforme o conteúdo", zh: "宽度适应内容", fr: "Longueur selon le contenu"), crate::opt(Opt::FitContent) != 0, || {
-                    flip(Opt::FitContent);
-                    relook(true);
-                }),
                 choice(t!("Значки", "Icons", ja: "アイコン", pt: "Ícones", zh: "图标", es: "Iconos", de: "Symbole", fr: "Icônes", tr: "Simgeler", tw: "圖示", ko: "아이콘"), &icons, st::icon_size(), |v| {
                     st::set_icon_size(v);
                     reload_icons();
@@ -316,30 +240,14 @@ unsafe fn rows(s: usize) -> Vec<Row> {
                     second::invalidate();
                     relook(false);
                 }),
-                choice(t!("Метка запущенной программы", "Running app mark", ja: "実行中のアプリの印", pt: "Marca de app em execução", zh: "运行中应用的标记"), &[
-                    (0, t!("Полоска", "Pill", ja: "ピル", pt: "Pílula", zh: "短条").to_string()),
-                    (1, t!("Точка", "Dot", ja: "ドット", pt: "Ponto", zh: "圆点").to_string()),
-                    (2, t!("Широкая", "Wide", ja: "ワイド", pt: "Larga", zh: "长条").to_string()),
-                    (3, t!("Нет", "None", ja: "なし", pt: "Nenhuma", zh: "无").to_string()),
-                ], crate::opt(Opt::IndicatorStyle), |v| {
-                    crate::set_opt(Opt::IndicatorStyle, v);
-                    second::invalidate();
-                    relook(false);
-                }),
                 choice(t!("Текст", "Text", ja: "文字", pt: "Texto", zh: "文字", es: "Texto", fr: "Texte", tr: "Metin", tw: "文字", ko: "글자 크기"), &texts, match crate::opt(Opt::FontPct) { 0 => 100, p => p }, |v| {
                     crate::set_opt(Opt::FontPct, if v == 100 { 0 } else { v });
                     relook(false);
                 }),
             ];
-            if st::autohide() && st::style() != Style::Dock {
-                rows.push(toggle(t!("Floating bar", "Floating bar", ja: "フローティングバー", pt: "Barra flutuante", zh: "悬浮任务栏", fr: "Barre flottante"), st::floating(), || {
-                    st::set_floating(!st::floating());
-                    relook(true);
-                }));
-            }
             rows
         }
-        3 => {
+        2 => {
             let tb = |f: fn()| move || {
                 f();
                 relook(true);
@@ -349,38 +257,9 @@ unsafe fn rows(s: usize) -> Vec<Row> {
                 (1, "%".to_string()),
                 (2, t!("График", "Graph", ja: "グラフ", pt: "Gráfico", zh: "波形").to_string()),
             ];
-            let align = [(false, t!("По центру, как в Windows 11", "Centered, like Windows 11", ja: "中央 (Windows 11 風)", pt: "No centro, como no Windows 11", zh: "居中，如同 Windows 11", es: "Al centro (Windows 11)", de: "Zentriert wie in Windows 11", fr: "Centré, comme dans Windows 11", tr: "Windows 11 gibi ortada", tw: "置中，如同 Windows 11", ko: "가운데 정렬 (Windows 11 방식)").to_string()), (true, t!("Слева, как в Windows 10", "On the left, like Windows 10", ja: "左 (Windows 10 風)", pt: "À esquerda, como no Windows 10", zh: "靠左，如同 Windows 10", es: "A la izquierda (Windows 10)", de: "Links wie in Windows 10", fr: "À gauche, comme dans Windows 10", tr: "Windows 10 gibi solda", tw: "靠左，如同 Windows 10", ko: "왼쪽 정렬 (Windows 10 방식)").to_string())];
-            let start = [(false, t!("Вместе с кнопками программ", "With the app buttons", ja: "アプリのボタンと一緒", pt: "Junto com os botões dos aplicativos", zh: "与应用按钮在一起", es: "Junto a los botones de las apps", de: "Zusammen mit den App-Schaltflächen", fr: "Avec les boutons des applications", tr: "Uygulama düğmeleriyle birlikte", tw: "與應用程式按鈕在一起", ko: "앱 버튼과 함께 배치").to_string()), (true, t!("Отдельно, в самом углу", "On its own, in the corner", ja: "単独で隅に配置", pt: "Sozinho, no canto", zh: "单独放在角落", es: "Aparte, en la esquina", de: "Für sich, in der Ecke", fr: "À part, dans le coin", tr: "Köşede tek başına", tw: "獨立放在角落", ko: "모서리에 따로 배치").to_string())];
             vec![
-                head(t!("Где стоят", "Where they sit", ja: "配置", pt: "Onde ficam", zh: "位置", es: "Dónde van", de: "Wo sie stehen", fr: "Leur position", tr: "Nerede dursunlar?", tw: "位置", ko: "배치")),
-                choice(t!("Кнопки программ", "App buttons", ja: "アプリのボタン", pt: "Botões dos aplicativos", zh: "应用按钮", es: "Botones de las apps", de: "App-Schaltflächen", fr: "Boutons des applications", tr: "Uygulama düğmeleri", tw: "應用程式按鈕", ko: "앱 버튼"), &align, st::align_left(), |on| {
-                    st::set_align_left(on);
-                    relook(true);
-                }),
-                choice(t!("Кнопка Пуск", "Start button", ja: "スタート ボタン", pt: "Botão Iniciar", zh: "开始按钮", es: "Botón Inicio", de: "Start-Schaltfläche", fr: "Bouton Démarrer", tr: "Başlat düğmesi", tw: "「開始」按鈕", ko: "시작 버튼"), &start, st::start_left(), |on| {
-                    st::set_start_left(on);
-                    relook(true);
-                }),
-                toggle(t!("Пуск перед поиском и задачами", "Start before Search and Task View", ja: "スタートを検索とタスク ビューの前に", pt: "Iniciar antes da Pesquisa e da Visão de Tarefas", zh: "开始按钮在搜索和任务视图之前", es: "Inicio antes de Buscar y Vista de tareas", de: "Start vor Suche und Aufgabenansicht", fr: "Démarrer avant Recherche et Affichage des tâches", tr: "Başlat, Arama ve Görev Görünümü'nden önce", tw: "「開始」按鈕位於「搜尋」和「工作檢視」之前", ko: "시작 버튼을 검색 및 작업 보기 앞에 배치"), crate::opt(Opt::StartFirst) != 0, tb(|| flip(Opt::StartFirst))),
-                toggle(t!("Не группировать окна (показывать заголовки)", "Never combine taskbar buttons (show labels)", ja: "タスクバーのボタンを結合しない（ラベルを表示）", pt: "Nunca combinar botões (mostrar títulos)", zh: "从不合并任务栏按钮（显示标题）", es: "No combinar nunca los botones de la barra (mostrar etiquetas)", fr: "Ne pas combiner les boutons de la barre des tâches (afficher les libellés)", ko: "작업 표시줄 단추를 합치지 않음 (레이블 표시)"), crate::opt(Opt::NeverCombine) != 0, || {
-                    flip(Opt::NeverCombine);
-                    refresh_buttons();
-                    second::invalidate();
-                    relook(true);
-                }),
                 head(t!("Какие видны", "Which are shown", ja: "表示するボタン", pt: "Quais aparecem", zh: "显示哪些", es: "Cuáles se muestran", de: "Welche angezeigt werden", fr: "Éléments affichés", tr: "Hangileri görünsün?", tw: "顯示項目", ko: "표시할 항목")),
-                toggle(t!("Поиск", "Search", ja: "検索", pt: "Pesquisa", zh: "搜索", es: "Buscar", de: "Suche", fr: "Recherche", tr: "Ara", tw: "搜尋", ko: "검색"), crate::opt(Opt::NoSearch) == 0, tb(|| flip(Opt::NoSearch))),
-                toggle(t!("Широкое поле поиска", "Wide search field", ja: "幅の広い検索ボックス", pt: "Campo de pesquisa largo", zh: "宽搜索框", es: "Campo de búsqueda ancho", de: "Breites Suchfeld", fr: "Champ de recherche large", tr: "Geniş arama alanı", tw: "寬搜尋方塊", ko: "넓은 검색창"), crate::opt(Opt::SearchPill) != 0, tb(|| flip(Opt::SearchPill))),
-                toggle(t!("Представление задач", "Task View", ja: "タスク ビュー", pt: "Visão de Tarefas", zh: "任务视图", es: "Vista de tareas", de: "Aufgabenansicht", fr: "Affichage des tâches", tr: "Görev Görünümü", tw: "工作檢視", ko: "작업 보기"), crate::opt(Opt::NoTaskView) == 0, tb(|| flip(Opt::NoTaskView))),
-                toggle(t!("Кнопки перезагрузки и выключения", "Restart and shut down buttons", ja: "再起動とシャットダウンのボタン", pt: "Botões de reiniciar e desligar", zh: "重启和关机按钮", es: "Botones de reiniciar y apagar", de: "Schaltflächen für Neustart und Herunterfahren", fr: "Boutons Redémarrer et Arrêter", tr: "Yeniden başlat ve kapat düğmeleri", tw: "重新啟動與關機按鈕", ko: "다시 시작 및 종료 버튼"), crate::power_shown(), tb(|| crate::set_power_shown(!crate::power_shown()))),
-                toggle(t!("Баннер магазина модов в Пуске", "Mod store banner in Start", ja: "スタートの MOD ストア バナー", pt: "Faixa da loja de mods no Iniciar", zh: "开始菜单里的模组商店横幅", es: "Banner de la tienda de mods en Inicio", de: "Mod-Store-Banner im Start", fr: "Bannière de la boutique de mods dans Démarrer", tr: "Başlat'ta mod mağazası afişi", tw: "「開始」功能表中的模組商店橫幅", ko: "시작 메뉴의 모드 스토어 배너"), crate::opt(Opt::NoStore) == 0, tb(|| flip(Opt::NoStore))),
-                toggle(t!("Пуск плиткой, как в Windows 11", "Start as a grid, like Windows 11", ja: "スタートをグリッド表示 (Windows 11 風)", pt: "Iniciar em grade, como no Windows 11", zh: "开始菜单网格布局，如同 Windows 11"), crate::opt(Opt::StartGrid) != 0, tb(|| flip(Opt::StartGrid))),
-                toggle(t!("Число непрочитанных у Discord", "Discord's unread count", ja: "Discord の未読数", pt: "Contagem de não lidas do Discord", zh: "Discord 未读数"), crate::opt(Opt::NoDiscordCount) == 0, tb(|| flip(Opt::NoDiscordCount))),
-                toggle(t!("Сенсорная клавиатура", "Touch keyboard", ja: "タッチ キーボード", pt: "Teclado virtual", zh: "触摸键盘", es: "Teclado táctil", de: "Touchtastatur", fr: "Clavier tactile", tr: "Dokunmatik klavye", tw: "觸控式鍵盤", ko: "터치 키보드"), crate::opt(Opt::Keyboard) != 0, tb(|| flip(Opt::Keyboard))),
-                // Windows 10's "Always show all icons" is its default, Windows 11's per-icon choices seed the list instead
                 toggle(t!("Все значки трея на панели", "Every tray icon on the bar", ja: "すべてのトレイ アイコンをバーに表示", pt: "Todos os ícones da bandeja na barra", zh: "所有托盘图标都显示在任务栏上"), st::tray_all(), tb(|| st::set_tray_all(!st::tray_all()))),
-                // this window stays one right click on the bar away
-                toggle(t!("Шестерёнка", "Settings gear", ja: "設定の歯車", pt: "Engrenagem", zh: "设置齿轮", es: "Engranaje de configuración", de: "Zahnrad für Einstellungen", fr: "Engrenage des paramètres", tr: "Ayar dişlisi", tw: "設定齒輪圖示", ko: "설정 톱니바퀴"), crate::opt(Opt::NoGear) == 0, tb(|| flip(Opt::NoGear))).hint(t!("эти настройки есть и по ПКМ на панели", "also on right-click on the bar", ja: "バーの右クリックでも開けます", pt: "também no botão direito da barra", zh: "右键任务栏也可打开", es: "también con clic derecho en la barra", de: "auch per Rechtsklick auf die Leiste", fr: "également par clic droit sur la barre", tr: "çubuğun sağ tık menüsünde de var", tw: "在工作列上按右鍵也可開啟", ko: "작업 표시줄을 우클릭해도 열 수 있습니다")),
                 head(t!("Виджеты", "Widgets", ja: "ウィジェット", pt: "Widgets", zh: "小组件", tr: "Araçlar", tw: "小工具", ko: "위젯")),
                 choice(t!("Загрузка процессора", "Processor load", ja: "CPU 使用率", pt: "Uso do processador", zh: "处理器占用", es: "Carga del procesador", de: "Prozessorauslastung", fr: "Charge du processeur", tr: "İşlemci yükü", tw: "處理器使用率", ko: "CPU 사용량"), &cpu, crate::opt(Opt::CpuWidget), |v| {
                     crate::set_opt(Opt::CpuWidget, v);
@@ -395,6 +274,30 @@ unsafe fn rows(s: usize) -> Vec<Row> {
                     flip(Opt::NetWidget);
                     crate::widgets::poll();
                 })),
+                toggle(t!("Свободное место на диске", "Free disk space", ja: "ディスクの空き容量", pt: "Espaço livre em disco", zh: "磁盘可用空间"), crate::opt(Opt::NoDisk) == 0, tb(|| flip(Opt::NoDisk))),
+                toggle(t!("Часы в 24-часовом формате", "24-hour clock", ja: "24 時間表示の時計", pt: "Relógio de 24 horas", zh: "24 小时制时钟"), crate::clock_prefs().1.unwrap_or(false), tb(|| {
+                    if let Some(f) = crate::clock_cfg_file("clock-24h.txt") {
+                        let _ = std::fs::write(f, if crate::clock_prefs().1.unwrap_or(false) { "0" } else { "1" });
+                    }
+                })),
+            ]
+        }
+        3 => {
+            let start = |o: Opt, reload: bool| move || {
+                flip(o);
+                if reload {
+                    std::thread::spawn(crate::fly::load_apps); // the list is built when the apps load
+                }
+            };
+            vec![
+                head(t!("Вид", "Look", ja: "外観", pt: "Aparência", zh: "外观")),
+                toggle(t!("Лаунчер в стиле rofi", "Rofi-style launcher", ja: "rofi 風ランチャー", pt: "Lançador estilo rofi", zh: "rofi 风格启动器"), crate::opt(Opt::StartClassic) == 0, start(Opt::StartClassic, false)).hint(t!("Обои слева, поиск и приложения справа; пункты ниже — для обычного меню", "The wallpaper on the left, search and apps on the right; the rows below are for the classic Start", ja: "左に壁紙、右に検索とアプリ。下の項目は通常のスタート用", pt: "Papel de parede à esquerda, busca e apps à direita; as opções abaixo são do Iniciar clássico", zh: "左侧壁纸，右侧搜索和应用；下方选项用于经典开始菜单")),
+                toggle(t!("Приложения плиткой", "Apps as a grid", ja: "アプリをグリッド表示", pt: "Apps em grade", zh: "以网格显示应用"), crate::opt(Opt::StartGrid) != 0, start(Opt::StartGrid, false)),
+                toggle(t!("Папки меню Пуск группами", "Start menu folders as groups", ja: "スタート メニューのフォルダーをまとめる", pt: "Pastas do Menu Iniciar como grupos", zh: "将开始菜单文件夹分组"), crate::opt(Opt::StartNoGroups) == 0, start(Opt::StartNoGroups, true)),
+                toggle(t!("Баннер магазина модов", "Mod store banner", ja: "MOD ストアのバナー", pt: "Faixa da loja de mods", zh: "模组商店横幅"), crate::opt(Opt::NoStore) == 0, start(Opt::NoStore, false)),
+                toggle(t!("Имя пользователя внизу", "User name at the bottom", ja: "下部にユーザー名", pt: "Nome do usuário embaixo", zh: "底部显示用户名"), crate::opt(Opt::StartNoUser) == 0, start(Opt::StartNoUser, false)),
+                head(t!("Запуск", "Starting apps", ja: "アプリの起動", pt: "Abrir apps", zh: "启动应用")),
+                Row::new(t!("От имени администратора: Ctrl+Shift+Enter или Ctrl+Shift+клик", "As administrator: Ctrl+Shift+Enter or Ctrl+Shift+click", ja: "管理者として: Ctrl+Shift+Enter または Ctrl+Shift+クリック", pt: "Como administrador: Ctrl+Shift+Enter ou Ctrl+Shift+clique", zh: "以管理员身份：Ctrl+Shift+Enter 或 Ctrl+Shift+单击"), Kind::Action, |_| {}).hint(t!("или правый клик", "or right-click", ja: "または右クリック", pt: "ou clique direito", zh: "或右键单击")),
             ]
         }
         4 => vec![
@@ -405,7 +308,6 @@ unsafe fn rows(s: usize) -> Vec<Row> {
                 tile_windows();
             })
             .hint("Ctrl+Alt+T"),
-            toggle(t!("Плитка всегда (стиль Waybar, Ctrl+Alt+F: окно вне плитки)", "Keep the windows tiled (Waybar style, Ctrl+Alt+F floats one)", ja: "常にタイル表示 (Waybar スタイル、Ctrl+Alt+F で除外)", pt: "Manter as janelas lado a lado (estilo Waybar, Ctrl+Alt+F solta uma)", zh: "始终平铺窗口（Waybar 样式，Ctrl+Alt+F 使窗口浮动）", es: "Mantener las ventanas en mosaico (estilo Waybar, Ctrl+Alt+F deja una flotando)", de: "Fenster immer kacheln (Waybar-Stil, Strg+Alt+F lässt eins schweben)", fr: "Garder les fenêtres en mosaïque (style Waybar, Ctrl+Alt+F en libère une)", tr: "Pencereleri hep döşeli tut (Waybar stili, Ctrl+Alt+F birini serbest bırakır)", tw: "始終並排視窗（Waybar 樣式，Ctrl+Alt+F 讓視窗浮動）", ko: "창을 항상 타일로 배치 (Waybar 스타일, Ctrl+Alt+F로 창 띄우기)"), crate::tiling::on(), || crate::tiling::set_on(!crate::tiling::on())),
             head(t!("Несколько мониторов", "Several monitors", ja: "複数のモニター", pt: "Vários monitores", zh: "多显示器", es: "Varios monitores", de: "Mehrere Monitore", fr: "Plusieurs écrans", tr: "Birden çok ekran", tw: "多顯示器", ko: "다중 모니터")),
             toggle(t!("Панель на каждом мониторе", "A bar on every monitor", ja: "すべてのモニターにバー", pt: "Uma barra em cada monitor", zh: "每个显示器都有任务栏", es: "Una barra en cada monitor", de: "Eine Leiste auf jedem Monitor", fr: "Une barre sur chaque écran", tr: "Her ekranda bir çubuk", tw: "每個顯示器都顯示工作列", ko: "모든 모니터에 작업 표시줄 표시"), second::enabled(), || {
                 second::set_enabled(!second::enabled());
@@ -423,29 +325,6 @@ unsafe fn rows(s: usize) -> Vec<Row> {
             toggle(t!("Всплывают у часов (без Проводника)", "Pop up by the clock (without Explorer)", ja: "時計のそばに表示 (エクスプローラーなし)", pt: "Aparecem perto do relógio (sem o Explorer)", zh: "在时钟旁弹出（无资源管理器时）", es: "Aparecen junto al reloj (sin el Explorador)", de: "Erscheinen an der Uhr (ohne Explorer)", fr: "Afficher près de l’horloge (sans l’Explorateur)", tr: "Saatin yanında bildirim aç (Explorer olmadan)", tw: "在時鐘旁彈出（無檔案總管時）", ko: "Explorer 없이 시계 옆에 알림 표시"), crate::opt(Opt::NoToasts) == 0, || flip(Opt::NoToasts)),
         ],
         5 => {
-            let shapes = [(0u32, t!("Остров (парит)", "Island (floating)", ja: "アイランド (浮遊)", pt: "Ilha (flutuante)", zh: "岛（悬浮）").to_string()), (1, t!("Вырез (у края)", "Notch (on the edge)", ja: "ノッチ (端に接する)", pt: "Entalhe (na borda)", zh: "刘海（贴边）").to_string())];
-            vec![
-                head(t!("Остров", "Island", ja: "アイランド", pt: "Ilha", zh: "岛")),
-                toggle(t!("Показывать вверху экрана", "Show at the top of the screen", ja: "画面上部に表示", pt: "Mostrar no topo da tela", zh: "在屏幕顶部显示"), crate::opt(Opt::Island) != 0, || {
-                    flip(Opt::Island);
-                    island::update();
-                }),
-                choice(t!("Форма", "Shape", ja: "形", pt: "Forma", zh: "形状"), &shapes, crate::opt(Opt::IslandNotch), |v| {
-                    crate::set_opt(Opt::IslandNotch, v);
-                    island::update();
-                }),
-                toggle(t!("Сворачивать в тонкую линию, когда ничего не происходит", "Fold into a thin line when nothing is going on", ja: "何もないときは細い線にたたむ", pt: "Recolher numa linha fina quando nada acontece", zh: "空闲时收起成细线"), crate::opt(Opt::IslandSlim) != 0, || {
-                    flip(Opt::IslandSlim);
-                    island::update();
-                }),
-                toggle(t!("Не сворачивать при воспроизведении", "Stay expanded during playback", ja: "再生中は展開したままにする", pt: "Manter expandida durante a reprodução", zh: "播放时保持展开"), crate::opt(Opt::IslandKeepOpen) != 0, || {
-                    flip(Opt::IslandKeepOpen);
-                    island::update();
-                }),
-                Row::new(t!("Наведение раскрывает, клик закрепляет, правый клик открывает меню", "Hover to expand, click to pin, right-click for options", ja: "ホバーで展開、クリックで固定、右クリックでメニュー", pt: "Passe para expandir, clique para fixar, botão direito para opções", zh: "悬停展开，单击固定，右键打开菜单"), Kind::Head, |_| {}),
-            ]
-        }
-        6 => {
             use i18n::Lang::*;
             let mut v = vec![head(t!("Язык панели", "The bar's language", ja: "バーの言語", pt: "Idioma da barra", zh: "任务栏语言", es: "Idioma de la barra", de: "Sprache der Leiste", fr: "Langue de la barre", tr: "Çubuğun dili", tw: "工作列語言", ko: "작업 표시줄 언어"))];
             v.extend([En, Ru, Ja, Pt, Zh, Cs, Es, De, Fr, Tr, ZhTw, Ko].into_iter().map(|l| {
@@ -475,6 +354,15 @@ unsafe fn rows(s: usize) -> Vec<Row> {
 }
 
 /// One colour of the look, from the Windows colour dialog.
+/// Catppuccin Mocha (0xRRGGBB), the Waybar theme's palette: its accents, then its greys from crust to text.
+const MOCHA_ACCENTS: [u32; 14] = [0xf5e0dc, 0xf2cdcd, 0xf5c2e7, 0xcba6f7, 0xf38ba8, 0xeba0ac, 0xfab387, 0xf9e2af, 0xa6e3a1, 0x94e2d5, 0x89dceb, 0x74c7ec, 0x89b4fa, 0xb4befe];
+const MOCHA_GREYS: [u32; 8] = [0x11111b, 0x181825, 0x1e1e2e, 0x313244, 0x45475a, 0x7f849c, 0xbac2de, 0xcdd6f4];
+
+/// 0xRRGGBB to a COLORREF.
+const fn mocha(c: u32) -> u32 {
+    i18n::style::rgb((c >> 16) as u8, (c >> 8) as u8, c as u8)
+}
+
 unsafe fn pick_color(i: usize, now: u32) {
     if let Some(c) = ask_color(WIN.get(), now) {
         i18n::style::set_custom_color(i, Some(c));
@@ -595,7 +483,7 @@ unsafe fn activate(h: HWND, i: usize, opt: Option<usize>) {
     let armed = ARMED.replace(false);
     if r.confirm && !armed {
         ARMED.set(true);
-    } else if opt.is_some() || !matches!(r.kind, Kind::Choice(..)) {
+    } else if opt.is_some() || !matches!(r.kind, Kind::Choice(..) | Kind::Swatches(..)) {
         (r.act)(opt.unwrap_or(0));
     }
     if IsWindow(h) == 0 {
@@ -629,9 +517,10 @@ unsafe fn key(h: HWND, vk: u16) {
             FOCUS.set(to);
         }
         VK_LEFT | VK_RIGHT if !IN_SIDE.get() => match FOCUS.get().and_then(|i| rs.get(i).map(|r| (i, &r.kind))) {
-            Some((i, Kind::Choice(o, cur))) => {
+            Some((i, Kind::Choice(_, cur) | Kind::Swatches(_, cur))) => {
+                let n = match &rs[i].kind { Kind::Choice(o, _) => o.len(), Kind::Swatches(cs, _) => cs.len(), _ => 1 }; // the arrows skip "+"
                 let c = cur.unwrap_or(0);
-                let to = if vk == VK_LEFT { c.saturating_sub(1) } else { (c + 1).min(o.len() - 1) };
+                let to = if vk == VK_LEFT { c.saturating_sub(1) } else { (c + 1).min(n - 1) };
                 if Some(to) != *cur {
                     activate(h, i, Some(to));
                 }
@@ -763,7 +652,7 @@ unsafe fn paint(h: HWND) {
         if focused {
             ring(inner, rr(12));
         }
-        if hov == Some(Hit::Row(i)) && !matches!(r.kind, Kind::Choice(..)) {
+        if hov == Some(Hit::Row(i)) && !matches!(r.kind, Kind::Choice(..) | Kind::Swatches(..)) {
             fill(dc, if focused { RECT { left: inner.left + sc(2), top: inner.top + sc(2), right: inner.right - sc(2), bottom: inner.bottom - sc(2) } } else { inner }, hover_c, rr(10));
         }
         let (mut lx, mut rx) = (rc.left + sc(16), rc.right - sc(16));
@@ -811,6 +700,34 @@ unsafe fn paint(h: HWND) {
                     x += ws[k] + sc(4);
                 }
                 rx -= ws.iter().sum::<i32>() + sc(4) * opts.len() as i32 + sc(12);
+            }
+            Kind::Swatches(cs, cur) => {
+                let (d, gap) = (sc(10), sc(5));
+                let n = cs.len() as i32 + 1;
+                let mut x = rx - n * 2 * d - (n - 1) * gap;
+                let grow = |r: RECT, by: i32| RECT { left: r.left - by, top: r.top - by, right: r.right + by, bottom: r.bottom + by };
+                SelectObject(dc, f_small);
+                for k in 0..=cs.len() {
+                    let pr = RECT { left: x, top: cy - d, right: x + 2 * d, bottom: cy + d };
+                    let hv = hov == Some(Hit::Chip(i, k));
+                    if *cur == Some(k) || hv {
+                        fill(dc, grow(pr, sc(3)), if *cur == Some(k) { p.text } else { mix(card, p.text, 0.35) }, 2 * d + sc(6));
+                        fill(dc, grow(pr, sc(1)), card, 2 * d + sc(2));
+                    }
+                    match cs.get(k) {
+                        Some(&c) => {
+                            fill(dc, pr, line, 2 * d); // ring: the dot shows on any background
+                            fill(dc, grow(pr, -1), c, 2 * d);
+                        }
+                        None => {
+                            fill(dc, pr, mix(card, p.text, if hv { 0.16 } else { 0.08 }), 2 * d);
+                            text(dc, "+", pr, p.text, DT_CENTER);
+                        }
+                    }
+                    hits.push((pr, Hit::Chip(i, k)));
+                    x += 2 * d + gap;
+                }
+                rx -= n * 2 * d + (n - 1) * gap + sc(12);
             }
             Kind::Action => {
                 SelectObject(dc, f_glyph);

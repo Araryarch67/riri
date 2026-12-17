@@ -9,11 +9,11 @@ thread_local! {
     pub(super) static LAST_APPBAR: Cell<(u32, i32, i32, i32, i32)> = const { Cell::new((u32::MAX, 0, 0, 0, 0)) }; // last (edge, rect) sent via ABM_SETPOS
     pub(super) static DISPLAY_AT: Cell<u64> = const { Cell::new(0) }; // timestamp of last WM_DISPLAYCHANGE
     pub(super) static DRIFT_GATE: Cell<(u64, u32)> = const { Cell::new((0, 0)) }; // work-area drift correction budget (#312)
-    static GAP_BARS: Cell<[HWND; 3]> = const { Cell::new([null_mut(); 3]) }; // the status bar's window gaps: left, right, bottom
+    static GAP_BARS: Cell<[HWND; 3]> = const { Cell::new([null_mut(); 3]) }; // the status bar's window gaps: left, right, far edge
     static GAP_LAST: Cell<(i32, i32, i32, i32)> = const { Cell::new((0, 0, 0, 0)) }; // (gap, top, cx, cy) last sent: ABM_SETPOS only on a change
 }
 
-/// The window gaps of the status bar (`g` px on the left, right and bottom; 0 takes them away). Explorer works the work area
+/// The window gaps of the status bar (`g` px on the left, right and the edge facing the bar; 0 takes them away). Explorer works the work area
 /// out from the appbars it knows and overwrites a narrower one set with SPI_SETWORKAREA, so each gap is an appbar of its
 /// own: an invisible window that only reserves its strip. Windows does not snap a window dragged against an edge an
 /// appbar holds: the bar's own edge snap does it then (`snap_proc`).
@@ -24,7 +24,13 @@ pub(super) unsafe fn gap_bars(g: i32, top: i32) {
         return;
     }
     let mut bars = GAP_BARS.get();
-    let edges = [(ABE_LEFT, RECT { left: 0, top, right: g, bottom: cy }), (ABE_RIGHT, RECT { left: cx - g, top, right: cx, bottom: cy }), (ABE_BOTTOM, RECT { left: 0, top: cy - g, right: cx, bottom: cy })];
+    let far = if at_top() { (ABE_BOTTOM, RECT { left: 0, top: cy - g, right: cx, bottom: cy }) } else { (ABE_TOP, RECT { left: 0, top: 0, right: cx, bottom: g }) };
+    let edges = if vert() {
+        // the side bar (Ink, on the left): the other three edges
+        [(ABE_TOP, RECT { left: 0, top: 0, right: cx, bottom: g }), (ABE_BOTTOM, RECT { left: 0, top: cy - g, right: cx, bottom: cy }), (ABE_RIGHT, RECT { left: cx - g, top: 0, right: cx, bottom: cy })]
+    } else {
+        [(ABE_LEFT, RECT { left: 0, top, right: g, bottom: cy }), (ABE_RIGHT, RECT { left: cx - g, top, right: cx, bottom: cy }), far]
+    };
     for (k, (edge, rc)) in edges.into_iter().enumerate() {
         let mut ab: APPBARDATA = zeroed();
         ab.cbSize = size_of::<APPBARDATA>() as u32;
@@ -69,6 +75,7 @@ pub(super) unsafe fn place(hwnd: HWND) {
         ab.rc = if left { RECT { left: 0, top: 0, right: strip, bottom: cy } } else { RECT { left: cx - strip, top: 0, right: cx, bottom: cy } };
         SHAppBarMessage(ABM_QUERYPOS, &mut ab);
         if left { ab.rc.left = sane_edge(ab.rc.left, cx) } else { ab.rc.right = cx - sane_edge(cx - ab.rc.right, cx) }
+        let strip = if strip > 0 { strip + 2 * side_gap() } else { 0 }; // a floating bar keeps air on both its sides
         if left { ab.rc.right = ab.rc.left + strip } else { ab.rc.left = ab.rc.right - strip }
     } else if at_top() {
         ab.uEdge = ABE_TOP;
@@ -81,7 +88,7 @@ pub(super) unsafe fn place(hwnd: HWND) {
         ab.rc = RECT { left: 0, top: cy - strip, right: cx, bottom: cy };
         SHAppBarMessage(ABM_QUERYPOS, &mut ab);
         ab.rc.bottom = cy - sane_edge(cy - ab.rc.bottom, cy);
-        ab.rc.top = ab.rc.bottom - strip;
+        ab.rc.top = ab.rc.bottom - strip - if rice() && strip > 0 { sc(8) } else { 0 }; // windows end a gap above the status bar
     }
     let ab_key = (ab.uEdge, ab.rc.left, ab.rc.top, ab.rc.right, ab.rc.bottom);
     if LAST_APPBAR.replace(ab_key) != ab_key {
@@ -91,22 +98,22 @@ pub(super) unsafe fn place(hwnd: HWND) {
     // windows slide under the bar and, covering the whole monitor, count as "fullscreen" and hide the bar.
     // Also with Explorer: it does not always honour the appbar when its own taskbar is hidden (#89).
     let work = if vert() { if ab.uEdge == ABE_LEFT { RECT { left: ab.rc.right, top: 0, right: cx, bottom: cy } } else { RECT { left: 0, top: 0, right: ab.rc.left, bottom: cy } } } else if at_top() { RECT { left: 0, top: ab.rc.bottom, right: cx, bottom: cy } } else { RECT { left: 0, top: 0, right: cx, bottom: ab.rc.top } };
-    // the status bar's windows keep a gap on every side, like a Linux rice's (the top one comes with the bar's strip)
-    let g = if rice() && strip > 0 { sc(8) } else { 0 };
-    gap_bars(g, work.top);
-    let work = RECT { left: work.left + g, right: work.right - g, bottom: work.bottom - g, ..work };
+    // the status bar's windows keep a gap on every side, like a Linux rice's (the one next to the bar comes with its strip)
+    let g = if (rice() || ink()) && strip > 0 { sc(8) } else { 0 };
+    gap_bars(g, if at_top() { work.top } else { 0 });
+    let work = if vert() { RECT { top: work.top + g, bottom: work.bottom - g, right: work.right - g, ..work } } else if at_top() { RECT { left: work.left + g, right: work.right - g, bottom: work.bottom - g, ..work } } else { RECT { left: work.left + g, right: work.right - g, top: work.top + g, ..work } };
     BAR_SCREEN.set((cx, cy));
     BAR_WORK.set((work.left, work.top, work.right, work.bottom));
     set_work_area(work);
     let (x, w) = bar_x_w();
     // the dock has rounded corners, the other styles are a plain strip. DWM smooths them; a window region is a 1-bit mask
     // and left a staircase (#349), so the pill is only for Windows 10, which has no DWM rounding.
-    let pill = dock() || rice();
-    let corner: i32 = if (pill && style().square()) || rice() { 1 } else if pill { 2 } else { 0 }; // don't round / round / default; the islands draw their own
+    let pill = dock();
+    let corner: i32 = if ink() { 2 } else if (pill && style().square()) || rice() { 1 } else if pill { 2 } else { 0 }; // don't round / round / default; the status strip is square
     let dwm = DwmSetWindowAttribute(hwnd, 33, &corner as *const i32 as _, 4) == 0;
     SetWindowRgn(hwnd, if pill && !style().square() && !dwm { CreateRoundRectRgn(0, 0, w + 1, bar_h() + 1, bar_h(), bar_h()) } else { null_mut() }, 1);
     if vert() {
-        SetWindowPos(hwnd, HWND_TOPMOST, bar_x(), 0, bar_h(), cy, SWP_NOACTIVATE | SWP_NOZORDER);
+        SetWindowPos(hwnd, HWND_TOPMOST, bar_x(), side_gap(), bar_h(), cy - 2 * side_gap(), SWP_NOACTIVATE | SWP_NOZORDER);
     } else {
         // SWP_NOZORDER: the bar is topmost from its creation on. Raising it again here (this runs on every display change, which
         // a game switching into fullscreen causes) put it over the game and knocked that out of fullscreen, in a loop.

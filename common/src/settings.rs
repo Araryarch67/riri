@@ -313,9 +313,12 @@ fn own_page(uri: &str) -> Option<&'static str> {
     }
 }
 
-/// rust-settings.exe where the installer puts it: Program Files is writable by administrators only (a user-writable
-/// folder would let any program swap the exe that Win+I starts).
+/// rust-settings.exe next to the running program (riri), else where the installer puts it: Program Files is writable by
+/// administrators only (a user-writable folder would let any program swap the exe that Win+I starts).
 fn own_exe() -> Option<std::path::PathBuf> {
+    if let Some(exe) = crate::beside_me("rust-settings.exe") {
+        return Some(exe);
+    }
     let exe = std::path::PathBuf::from(std::env::var_os("ProgramFiles")?).join("rust-settings").join("rust-settings.exe");
     exe.is_file().then_some(exe)
 }

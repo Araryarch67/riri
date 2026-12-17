@@ -1,7 +1,8 @@
 # riri: the taskbar of WinRust, kept on its own for a Linux-style Windows rice.
-# One workspace: the bar (topbar) and the library it shares with WinRust (common).
+# One workspace: the bar (topbar), WinRust's Task Manager, disk cleaner, file manager and Settings (apps/), and the
+# library they share with WinRust (common).
 [workspace]
-members = ["common", "topbar"]
+members = ["common", "topbar", "apps/rtaskmgr-win32", "apps/rs-du", "apps/rust-explorer", "apps/rust-settings"]
 resolver = "3"
 
 [profile.release]
@@ -10,6 +11,9 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+[profile.release.package.rs-du]
+opt-level = 3 # MFT parsing: speed over size, as in WinRust
 
 [workspace.lints.clippy]
 # Handles are raw pointers everywhere in this WinAPI code; the rest are layout taste, not bugs.

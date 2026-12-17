@@ -23,27 +23,41 @@ pub fn touch_keyboard() {
     let _ = std::process::Command::new(exe).spawn();
 }
 
-/// The app list starts under the store banner, or in its place (#352).
-pub(super) fn list_y() -> i32 { if crate::opt(crate::Opt::NoStore) != 0 { 66 } else { 128 } }
+/// riri's Linux styles open Start as a rofi-like launcher: the wallpaper on the left, the search and the list on the right,
+/// no banner, power buttons or footer.
+pub(super) fn rofi() -> bool {
+    i18n::style::LINUX.contains(&style()) && crate::opt(crate::Opt::StartClassic) == 0
+}
+
+/// Width of the launcher's wallpaper panel, logical px.
+pub(super) const ROFI_IMG: i32 = 320;
+
+/// Room under the list: the footer with the power buttons (the launcher's is a single row of them).
+fn foot() -> i32 {
+    if rofi() { 60 } else { START_FOOT }
+}
+
+/// The app list starts under the store banner, or in its place (#352); in the launcher under the search field.
+pub(super) fn list_y() -> i32 { if rofi() { 60 } else if crate::opt(crate::Opt::NoStore) != 0 { 66 } else { 128 } }
 
 /// Start's height in logical px: 640, less when that does not fit next to the bar. On 1600x1200 at 175 % (or a bigger
 /// scale) the panel began above the top of the screen and the search field was gone (#474). Never under three rows.
 pub(super) fn start_h() -> i32 {
     let room = (unsafe { pop_room() } as f32 / SCALE.get()) as i32;
-    room.min(640).max(list_y() + 40 * 3 + START_FOOT)
+    room.min(if rofi() { 432 } else { 640 }).max(list_y() + 40 * 3 + foot())
 }
 
 /// App rows that fit in Start; in the grid, the tiles that fit.
 pub(super) fn start_rows() -> usize {
     if grid() {
-        return GRID_COLS * ((start_h() - list_y() - START_FOOT) / GRID_H).max(1) as usize;
+        return GRID_COLS * ((start_h() - list_y() - foot()) / GRID_H).max(1) as usize;
     }
-    rows_in(start_h(), list_y())
+    rows_in(start_h(), list_y(), foot())
 }
 
 /// Start as a grid of tiles, like Windows 11's (Settings), while nothing is typed: search results stay a list.
 pub(super) fn grid() -> bool {
-    crate::opt(crate::Opt::StartGrid) != 0 && QUERY.with_borrow(|q| q.is_empty())
+    crate::opt(crate::Opt::StartGrid) != 0 && !rofi() && QUERY.with_borrow(|q| q.is_empty())
 }
 
 /// Apps per step of the arrow keys and the wheel: a row of tiles in the grid, one row of the list.
@@ -57,7 +71,8 @@ pub(super) fn app_rect(w: i32, i: usize) -> RECT {
         let (c, row, cw) = ((i % GRID_COLS) as i32, (i / GRID_COLS) as i32, (w - 24) / GRID_COLS as i32);
         return r(12 + c * cw, list_y() + row * GRID_H, 12 + (c + 1) * cw, list_y() + (row + 1) * GRID_H);
     }
-    r(12, list_y() + 40 * i as i32, w - 12, list_y() + 40 * (i as i32 + 1))
+    let x = if rofi() { ROFI_IMG + 12 } else { 12 };
+    r(x, list_y() + 40 * i as i32, w - 12, list_y() + 40 * (i as i32 + 1))
 }
 
 /// The furthest Start can scroll: whole rows of tiles in the grid.
@@ -66,8 +81,8 @@ pub(super) fn scroll_max() -> usize {
     filtered().len().saturating_sub(start_rows()).div_ceil(st) * st
 }
 
-pub(super) fn rows_in(h: i32, top: i32) -> usize {
-    ((h - top - START_FOOT) / 40).clamp(0, ROWS as i32) as usize
+pub(super) fn rows_in(h: i32, top: i32, foot: i32) -> usize {
+    ((h - top - foot) / 40).clamp(0, ROWS as i32) as usize
 }
 
 // Search results include folders and documents. The last four bytes may start inside a UTF-8 character.
@@ -122,6 +137,16 @@ pub fn load_apps() {
     ] {
         v.push(AppEntry::new(name.to_string(), wide(&format!(r"{sys}\System32\{file}")), false));
     }
+    // riri's own apps, built next to the bar (no shortcuts: nothing is installed)
+    for (name, file) in [
+        (t!("Файлы (riri)", "Files (riri)", ja: "ファイル (riri)", pt: "Arquivos (riri)", zh: "文件 (riri)"), "rust-explorer.exe"),
+        (t!("Диспетчер задач (riri)", "Task Manager (riri)", ja: "タスク マネージャー (riri)", pt: "Gerenciador de Tarefas (riri)", zh: "任务管理器 (riri)"), "rtaskmgr-win32.exe"),
+        (t!("Параметры (riri)", "Settings (riri)", ja: "設定 (riri)", pt: "Configurações (riri)", zh: "设置 (riri)"), "rust-settings.exe"),
+    ] {
+        if let Some(exe) = i18n::beside_me(file) {
+            v.push(AppEntry::new(name.to_string(), wide(&exe.to_string_lossy()), false));
+        }
+    }
     // with wintools installed, list its programs instead of the ones it replaces
     if std::env::var_os("ProgramFiles").is_some_and(|p| PathBuf::from(p).join(r"wintools\wintools.exe").is_file()) {
         v.retain(|a| !replaced_by_wintools(&a.path_str));
@@ -131,7 +156,7 @@ pub fn load_apps() {
     // a row for every Start menu folder with several apps in it (#273): "group:<folder>" opens and closes it
     let mut count = std::collections::BTreeMap::<String, u32>::new();
     v.iter().filter_map(|a| group_of(&a.path_str).map(str::to_string)).for_each(|g| *count.entry(g).or_default() += 1);
-    v.extend(count.into_iter().filter(|c| c.1 > 1).map(|(g, _)| { let id = wide(&format!("{GROUP}{g}")); AppEntry::new(g, id, false) }));
+    v.extend(count.into_iter().filter(|c| c.1 > 1 && crate::opt(crate::Opt::StartNoGroups) == 0).map(|(g, _)| { let id = wide(&format!("{GROUP}{g}")); AppEntry::new(g, id, false) }));
     v.sort_unstable_by(|a, b| a.lower.cmp(&b.lower));
     // Pre-warm every app icon so opening Start and scrolling down shows icons at once: warming only the first
     // screenful left the rows below it iconless until the worker caught up (a screenshot taken right after

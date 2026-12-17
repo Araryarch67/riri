@@ -37,7 +37,7 @@ fn value() -> Option<String> {
 
 /// The picture to show: the WallPaper value, else Explorer's own decoded copy (Spotlight, slideshow and a moved or deleted
 /// source still leave it). None = a solid colour.
-fn source() -> Option<PathBuf> {
+pub fn source() -> Option<PathBuf> {
     let transcoded = std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join(r"Microsoft\Windows\Themes\TranscodedWallpaper"));
     value().map(PathBuf::from).into_iter().chain(transcoded).find(|p| p.is_file())
 }

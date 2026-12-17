@@ -132,6 +132,11 @@ pub(super) unsafe fn open(path: &[u16]) {
     if winrust_common::open_this_pc(&p) {
         return;
     }
+    // riri's own Task Manager, built next to the bar, stands in for Windows' one
+    let task_manager = p.rsplit(['\\', '/']).next().is_some_and(|f| f.eq_ignore_ascii_case("taskmgr.exe"));
+    if task_manager && let Some(rt) = winrust_common::beside_me("rtaskmgr-win32.exe") {
+        return open(&wide(&rt.to_string_lossy()));
+    }
     if p.to_lowercase().ends_with(".lnk") {
         bump(&p);
     }

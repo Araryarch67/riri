@@ -27,14 +27,24 @@ pub(super) fn floating_bar() -> bool {
     style() != Style::Dock && floats(style(), i18n::style::side(), i18n::style::autohide(), i18n::style::floating())
 }
 
-/// The Waybar style: the top bar floats as a rounded strip, inset from the screen edges.
+/// The Waybar style: a solid status strip along the top or bottom edge.
 pub(super) fn rice() -> bool {
-    style() == Style::Waybar && at_top()
+    style() == Style::Waybar && !vert()
 }
 
-/// Gap between the floating top bar and the screen's top edge (and the windows under it).
+/// The Ink style: a floating vertical bar on the left.
+pub(super) fn ink() -> bool {
+    style() == Style::Ink
+}
+
+/// Air between the floating side bar and the screen's edges (Ink).
+pub(super) fn side_gap() -> i32 {
+    if ink() { sc(8) } else { 0 }
+}
+
+/// Gap between a floating top bar and the screen's top edge (none: the status strip lies on the edge).
 pub(super) fn top_gap() -> i32 {
-    if rice() { sc(6) } else { 0 }
+    0
 }
 
 pub(super) fn dock() -> bool {
@@ -43,17 +53,17 @@ pub(super) fn dock() -> bool {
 
 /// Screen x of a side bar's current left edge, slid away by the show/hide animation.
 pub(super) unsafe fn bar_x() -> i32 {
-    if i18n::style::side() == i18n::style::Side::Left { -bar_off() } else { GetSystemMetrics(SM_CXSCREEN) - bar_h() + bar_off() }
+    if i18n::style::side() == i18n::style::Side::Left { side_gap() - bar_off() } else { GetSystemMetrics(SM_CXSCREEN) - bar_h() + bar_off() }
 }
 
 /// Top-left of the bar window now.
 pub(super) unsafe fn bar_pos() -> (i32, i32) {
-    if vert() { (bar_x(), 0) } else { (bar_x_w().0, bar_y()) }
+    if vert() { (bar_x(), side_gap()) } else { (bar_x_w().0, bar_y()) }
 }
 
 /// Screen x of a popup of width `w` next to a side bar.
 pub(super) unsafe fn side_x(w: i32) -> i32 {
-    if i18n::style::side() == i18n::style::Side::Left { bar_h() + sc(8) } else { GetSystemMetrics(SM_CXSCREEN) - bar_h() - sc(8) - w }
+    if i18n::style::side() == i18n::style::Side::Left { side_gap() + bar_h() + sc(8) } else { GetSystemMetrics(SM_CXSCREEN) - bar_h() - sc(8) - w }
 }
 
 /// Length of the bar's long axis: the screen height for a side bar, the width otherwise.
@@ -74,7 +84,7 @@ pub(super) unsafe fn bar_x_w() -> (i32, i32) {
         let w = fit::dock_width(cx, default_w, fit_content_w(), sc(720), sc(240));
         (fit::centered_x(cx, w), w)
     } else if rice() {
-        (sc(8), cx - sc(16)) // the status bar spans the screen: it has no buttons to fit around
+        (0, cx) // the status bar spans the screen: it has no buttons to fit around
     } else if let Some(w) = fit_content_w() {
         let w = fit::fitted_width(cx, w, sc(240));
         (fit::centered_x(cx, w), w)
@@ -143,7 +153,7 @@ pub(super) fn icon_sc(v: i32) -> i32 {
 
 pub(super) fn bar_h() -> i32 {
     let d = [-6, 0, 8][i18n::style::bar_size() as usize % 3]; // small / normal / large
-    if vert() { sc(60 + d) } else if rice() { sc(32 + d / 2) } else { sc(BAR_H + d) }
+    if vert() && ink() { sc(44 + d / 2) } else if vert() { sc(60 + d) } else if rice() { sc(32 + d / 2) } else { sc(BAR_H + d) }
 }
 
 pub(super) fn lang_slot() -> i32 {

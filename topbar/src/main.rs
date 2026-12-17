@@ -66,12 +66,14 @@ mod fullscreen;
 mod activate;
 mod paint;
 mod rice; // the Waybar style's status bar
+mod ink; // the Ink style's floating side bar
 mod events;
 mod clock;
 mod appmenu;
 mod launch;
 mod snap;
-mod tiling; // the Waybar style's dwindle tiling
+mod borders; // the Waybar style's coloured window borders
+mod homes; // apps stay on their virtual desktop
 use geometry::*;
 pub(crate) use options::*;
 use popups::*;
@@ -192,7 +194,7 @@ const TOAST: u32 = WM_APP + 20; // posted by notif::poll: new notifications wait
 const NEXT_LANG: u32 = WM_APP + 16; // posted by the keyboard hook: Win+Space with no explorer (wp 1 = Shift held: previous layout)
 const LANG_TIMER: usize = 10; // 9 is the charging animation
 const LANG_READY: u32 = WM_APP + 21; // a lang worker has a new label
-const TILE_WINDOWS: u32 = WM_APP + 19; // posted by the keyboard hook: Ctrl+Alt+T (wp 0), Ctrl+Alt+F while tiling (wp 1)
+const TILE_WINDOWS: u32 = WM_APP + 19; // posted by the keyboard hook: Ctrl+Alt+T
 const VOLKEY: u32 = WM_APP + 14; // posted by the keyboard hook: a volume key (wp 0 up, 1 down, 2 mute)
 const WIN_V: u32 = WM_APP + 18; // posted by the keyboard hook: Win+V with no explorer (our clipboard history, #171)
 const WIN_EMOJI: u32 = WM_APP + 23; // not 22: that is START_CHANGED // posted by the keyboard hook: Win+. / Win+; with no explorer (#581)
@@ -243,8 +245,8 @@ static USAGE: Mutex<Option<HashMap<String, u32>>> = Mutex::new(None); // launche
 
 /// The bar's small settings: a number in a file of its own, 0 = the default. Read once, the paint code asks for them all the time.
 #[derive(Clone, Copy)]
-pub(crate) enum Opt { NoSearch, NoTaskView, NoGear, StartFirst, Keyboard, BigAltTab, HideDelay, SearchPill, FontPct, NoToasts, CpuWidget, MemWidget, NoStore, NoAltHover, ClickPreview, OwnMonitor, PrtScRegion, NoKill, NeverCombine, PreviewGlass, AppIconPx, Island, IslandNotch, IslandSlim, NetWidget, NoSnip, FitContent, IslandKeepOpen, IndicatorStyle, StartGrid, NoDiscordCount }
-pub(crate) const OPTS: [(Opt, &str); 31] = [
+pub(crate) enum Opt { NoSearch, NoTaskView, NoGear, StartFirst, Keyboard, BigAltTab, HideDelay, SearchPill, FontPct, NoToasts, CpuWidget, MemWidget, NoStore, NoAltHover, ClickPreview, OwnMonitor, PrtScRegion, NoKill, NeverCombine, PreviewGlass, AppIconPx, Island, IslandNotch, IslandSlim, NetWidget, NoSnip, FitContent, IslandKeepOpen, IndicatorStyle, StartGrid, NoDiscordCount, StartNoGroups, StartNoUser, NoDisk, StartClassic }
+pub(crate) const OPTS: [(Opt, &str); 35] = [
     (Opt::NoSearch, "topbar-no-search.txt"),
     (Opt::NoTaskView, "topbar-no-taskview.txt"),
     (Opt::NoGear, "topbar-no-gear.txt"),
@@ -276,6 +278,10 @@ pub(crate) const OPTS: [(Opt, &str); 31] = [
     (Opt::IndicatorStyle, "topbar-indicator-style.txt"), // the running-app mark: 0 pill, 1 dot, 2 wide line, 3 none
     (Opt::StartGrid, "topbar-start-grid.txt"), // 1: Start shows its apps as a grid of tiles
     (Opt::NoDiscordCount, "topbar-no-discord-count.txt"), // 1: no unread count on Discord's button
+    (Opt::StartNoGroups, "topbar-start-no-groups.txt"), // 1: Start lists every app, without rows for its folders
+    (Opt::StartNoUser, "topbar-start-no-user.txt"), // 1: no user name at the bottom of Start
+    (Opt::NoDisk, "topbar-no-disk.txt"), // 1: no free disk space pill on the Waybar bar
+    (Opt::StartClassic, "topbar-start-classic.txt"), // 1: the Linux styles open the usual Start, not the rofi-like launcher
 ];
 
 thread_local! {
@@ -655,6 +661,11 @@ unsafe fn min_rect(info: *mut ShellHookInfo, bar: HWND) {
         Some(i) => (l.btn_pos(i as i32), l.btn_width(i as i32)),
         None => ((l.x0 + l.apps.0) / 2, l.bw), // no button (yet): the middle of the bar
     };
+    if ink() {
+        let (left, y) = (bar_x() + sc(4), tip_cx(&l, i.map_or(NONE, |i| i as i32)));
+        (*info).rc = RECT { left, top: y - sc(16), right: left + bar_h() - sc(8), bottom: y + sc(16) };
+        return;
+    }
     if vert() {
         let left = bar_x() + sc(4);
         (*info).rc = RECT { left, top: x, right: left + bar_h() - sc(8), bottom: x + bw };
@@ -666,6 +677,9 @@ unsafe fn min_rect(info: *mut ShellHookInfo, bar: HWND) {
 
 /// Screen x of the middle of a bar element, for its tooltip and menus.
 unsafe fn tip_cx(l: &Layout, h: i32) -> i32 {
+    if ink() {
+        return side_gap() + ink::center(axis_len() - 2 * side_gap(), h);
+    }
     if rice() {
         let (x, w) = bar_x_w();
         return x + rice::center(w, h);
@@ -737,6 +751,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         // also our own announce(): act only when explorer's taskbar is a new window (explorer restarted / came back)
         let t = tray()[0];
         if !t.is_null() && t != EXP_TRAY.get() {
+            homes::reset(); // Explorer's desktop interfaces went with the old one
             appbar_new(hwnd);
             hide_taskbar();
             place(hwnd);
@@ -788,7 +803,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         }
         WM_TIMER if wp == 5 => bar_step(hwnd),
         START_CHANGED => fs_update(hwnd),
-        WIN_START => fly::toggle(fly::Kind::Start),
+        WIN_START => if !game_in_front() { fly::toggle(fly::Kind::Start) }, // a stray Win press must not pull you out of a game
         ALT_TAB => alt_tab(wp == 1),
         WIN_NUM => win_num(wp),
         WIN_X => start_menu(),
@@ -799,8 +814,6 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WIN_EMOJI => emoji::show(),
         0x031D => hist::on_update(hwnd), // WM_CLIPBOARDUPDATE
         NEXT_LANG => next_lang(hwnd, wp == 1),
-        TILE_WINDOWS if wp == 1 => tiling::toggle_float(),
-        TILE_WINDOWS if rice() => tiling::toggle(),
         TILE_WINDOWS => tile_windows(),
         ALT_UP if wp == 2 => alt_close(SW.with_borrow(|(_, i)| *i)),
         ALT_UP => alt_done(wp == 1),
@@ -965,6 +978,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             ab.hWnd = hwnd;
             SHAppBarMessage(ABM_REMOVE, &mut ab);
             gap_bars(0, 0);
+            borders::clear();
             set_work_area(RECT { left: 0, top: 0, right: GetSystemMetrics(SM_CXSCREEN), bottom: GetSystemMetrics(SM_CYSCREEN) }); // ours: give the strip back
             second::release();
             show_taskbar(OLD_STATE.get());

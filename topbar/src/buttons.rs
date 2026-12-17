@@ -231,8 +231,12 @@ pub(super) fn refresh() {
 /// The buttons: on window events (win_event) and every few seconds as a safety net.
 pub(super) fn refresh_windows() {
     refresh_buttons();
+    if unsafe { game_in_front() } {
+        return; // no resizing, borders or desktop moves under a game: they run again once it is gone
+    }
     BTNS.with_borrow(|b| b.iter().flat_map(|b| &b.wins).for_each(|&w| unsafe { hide_stub(w); fit_normal(w); fit_restored(w) }));
-    unsafe { crate::tiling::retile(false) };
+    unsafe { crate::borders::update() };
+    unsafe { crate::homes::check() };
 }
 
 /// Everything polled once a second: battery, volume, wifi, explorer, dead tray icons.
@@ -475,6 +479,9 @@ pub(super) unsafe fn hit(hwnd: HWND, x: i32, y: i32) -> i32 {
     GetClientRect(hwnd, &mut r);
     if rice() {
         return rice::hit(r.right, x);
+    }
+    if ink() {
+        return ink::hit(r.bottom, y);
     }
     // a side bar runs the same layout along its height
     let (x, l) = if vert() { (y, layout(r.bottom)) } else { (x, layout(r.right)) };

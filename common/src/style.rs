@@ -22,9 +22,12 @@ pub enum Style {
     Win11Light,
     Win11Dark,
     Waybar, // a Linux-rice status bar: floating at the top, mocha dark, monospace
+    Ink,    // a dark rice: a floating vertical bar on the left, sumi ink and a red seal accent, monospace
 }
 
-pub const ALL: [Style; 11] = [Style::Normal, Style::Terminal, Style::Dock, Style::Tiling, Style::Road, Style::Ruby, Style::Win98, Style::Win7, Style::Win11Light, Style::Win11Dark, Style::Waybar];
+pub const ALL: [Style; 12] = [Style::Normal, Style::Terminal, Style::Dock, Style::Tiling, Style::Road, Style::Ruby, Style::Win98, Style::Win7, Style::Win11Light, Style::Win11Dark, Style::Waybar, Style::Ink];
+/// The Linux-rice styles riri offers; any other (an old style.txt, a saved look, a reset) shows as the first.
+pub const LINUX: [Style; 2] = [Style::Waybar, Style::Ink];
 
 impl Style {
     pub fn name(self) -> &'static str {
@@ -40,6 +43,7 @@ impl Style {
             Style::Win11Light => "win11-light",
             Style::Win11Dark => "win11-dark",
             Style::Waybar => "waybar",
+            Style::Ink => "ink",
         }
     }
     /// Unknown or empty text (no file yet, a hand edit) is the normal style.
@@ -57,10 +61,10 @@ impl Style {
     }
     /// A bottom bar moves to the top in this style.
     pub fn top(self) -> bool {
-        matches!(self, Style::Tiling | Style::Waybar)
+        matches!(self, Style::Tiling)
     }
     pub fn mono(self) -> bool {
-        matches!(self, Style::Terminal | Style::Waybar)
+        matches!(self, Style::Terminal | Style::Waybar | Style::Ink)
     }
     /// Dark text on a light background.
     pub fn light(self) -> bool {
@@ -102,11 +106,13 @@ fn reload_manual_style() {
 
 /// The current style. The file is read again at most once a second, so a program that missed the broadcast still follows.
 pub fn style() -> Style {
-    if let Some(look) = windows_looks::active() { return look.style; }
-    if CUR.load(Relaxed) == u8::MAX || now_ms().saturating_sub(READ_AT.load(Relaxed)) > 1000 {
-        reload_manual_style();
-    }
-    ALL[CUR.load(Relaxed) as usize % ALL.len()]
+    let s = if let Some(look) = windows_looks::active() { look.style } else {
+        if CUR.load(Relaxed) == u8::MAX || now_ms().saturating_sub(READ_AT.load(Relaxed)) > 1000 {
+            reload_manual_style();
+        }
+        ALL[CUR.load(Relaxed) as usize % ALL.len()]
+    };
+    if LINUX.contains(&s) { s } else { LINUX[0] }
 }
 
 /// Switches this process, writes the choice and tells the other WinRust windows to repaint in it.
@@ -338,8 +344,12 @@ fn side_code(s: Side) -> u8 {
     }
 }
 
-/// The bar's edge (bottom unless %ProgramData%\WinRust\side.txt names another edge). Re-read once a second.
+/// The bar's edge (bottom unless %ProgramData%\WinRust\side.txt names another edge; always the left in the Ink style).
+/// Re-read once a second.
 pub fn side() -> Side {
+    if style() == Style::Ink {
+        return Side::Left;
+    }
     if now_ms().saturating_sub(SIDE_AT.load(Relaxed)) > 1000 {
         let s = side_file().and_then(|f| std::fs::read_to_string(f).ok()).map_or(Side::Bottom, |s| Side::parse(&s));
         SIDE.store(side_code(s), Relaxed);
@@ -393,7 +403,7 @@ pub const fn rgb(r: u8, g: u8, b: u8) -> u32 {
 }
 
 /// In the order of `ALL`. Neutral, low-contrast surfaces and one restrained accent (the look of macOS / modern fintech apps).
-pub const PALS: [Pal; 11] = [
+pub const PALS: [Pal; 12] = [
     // normal: graphite with the Apple system blue
     Pal { bg: rgb(22, 22, 24), line: rgb(46, 46, 50), hover: rgb(36, 36, 40), active: rgb(44, 44, 49), accent: rgb(10, 132, 255), text: rgb(245, 245, 247), dim: rgb(142, 142, 147) },
     // terminal: green on black
@@ -416,6 +426,8 @@ pub const PALS: [Pal; 11] = [
     Pal { bg: rgb(32, 32, 32), line: rgb(59, 59, 59), hover: rgb(42, 42, 42), active: rgb(51, 51, 51), accent: rgb(96, 205, 255), text: rgb(255, 255, 255), dim: rgb(157, 157, 157) },
     // waybar: Catppuccin Mocha crust with lavender, the usual Linux rice
     Pal { bg: rgb(17, 17, 27), line: rgb(49, 50, 68), hover: rgb(30, 30, 46), active: rgb(49, 50, 68), accent: rgb(180, 190, 254), text: rgb(205, 214, 244), dim: rgb(127, 132, 156) },
+    // ink: warm sumi black, rice-paper text and a vermilion seal
+    Pal { bg: rgb(22, 19, 19), line: rgb(52, 44, 43), hover: rgb(36, 31, 30), active: rgb(50, 42, 41), accent: rgb(224, 82, 74), text: rgb(240, 230, 224), dim: rgb(150, 136, 130) },
 ];
 
 /// Status colours shared by every style (Apple's dark-mode system green, yellow, red).
@@ -736,7 +748,7 @@ pub fn sans_face() -> &'static str {
 /// The UI font of the current style.
 pub fn ui_face() -> &'static str {
     match style() {
-        Style::Waybar => waybar_face(),
+        Style::Waybar | Style::Ink => waybar_face(),
         s if s.mono() => "Consolas",
         Style::Win98 => "Tahoma",
         _ => sans_face(),
@@ -775,6 +787,20 @@ pub fn nerd_face() -> Option<&'static str> {
             ("JetBrainsMonoNLNerdFontMono-Regular.ttf", "JetBrainsMonoNL NFM"),
             ("JetBrains Mono Regular Nerd Font Complete Mono.ttf", "JetBrainsMono Nerd Font Mono"),
         ].into_iter().find(|(f, _)| font_file(f)).map(|(_, face)| face)
+    })
+}
+
+/// The Nerd Font to draw icons in: a proportional one ("NFP", then the plain "NF") gives each icon its full size, where
+/// the "NFM" fonts squeeze it into one character cell; the mono one when that is all there is.
+pub fn nerd_icon_face() -> Option<&'static str> {
+    static F: std::sync::OnceLock<Option<&str>> = std::sync::OnceLock::new();
+    *F.get_or_init(|| {
+        [
+            ("JetBrainsMonoNerdFontPropo-Regular.ttf", "JetBrainsMono NFP"),
+            ("IosevkaNerdFontPropo-Regular.ttf", "Iosevka NFP"),
+            ("JetBrainsMonoNerdFont-Regular.ttf", "JetBrainsMono NF"),
+            ("IosevkaNerdFont-Regular.ttf", "Iosevka NF"),
+        ].into_iter().find(|(f, _)| font_file(f)).map(|(_, face)| face).or_else(nerd_face)
     })
 }
 
@@ -881,6 +907,7 @@ mod tests {
         assert_eq!(Style::parse("neon"), Style::Normal);
         assert_eq!(PALS.len(), ALL.len());
         assert!(Style::Waybar.mono() && !Style::Waybar.square() && !Style::Waybar.light());
+        assert!(Style::Ink.mono() && !Style::Ink.light() && LINUX.contains(&Style::Ink));
     }
 
     #[test]
