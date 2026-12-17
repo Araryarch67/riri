@@ -1,13 +1,19 @@
+<div align="center">
+
 # riri
 
-[![build](https://github.com/Araryarch67/riri/actions/workflows/build.yml/badge.svg)](https://github.com/Araryarch67/riri/actions/workflows/build.yml)
-[![release](https://img.shields.io/github/v/release/Araryarch67/riri)](https://github.com/Araryarch67/riri/releases/latest)
-[![license](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue)](#license)
-![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-informational)
+<p>
+  <a href="https://github.com/Araryarch67/riri/actions/workflows/build.yml"><img alt="build" src="https://github.com/Araryarch67/riri/actions/workflows/build.yml/badge.svg"></a>
+  <a href="https://github.com/Araryarch67/riri/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/Araryarch67/riri"></a>
+  <a href="#license"><img alt="license" src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue"></a>
+  <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-informational">
+</p>
 
 **A Linux rice for Windows.** riri replaces the Windows taskbar with a Waybar-style status bar, opens Start as a
 rofi-like launcher, and gives your windows gaps, coloured borders and edge snapping. It is written in Rust on top of
 the Win32 API, with no Electron and no runtime to install.
+
+</div>
 
 > [!NOTE]
 > riri is a side project: an experiment in making Windows look and feel like a riced Linux desktop. It is used daily
